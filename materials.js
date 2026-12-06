@@ -326,12 +326,11 @@ function archiveOrdersToStatsLog(ordersToArchive) {
 function saveStoredMaterialStatsLog() {
   try {
     localStorage.setItem(STORAGE_KEY_MAT_STATS_LOG, JSON.stringify(materialOrderStatsLog));
-    const db = getMaterialFirestoreDb();
-    if (db) {
-      db.collection('materials').doc('order_stats_log').set({
+    if (window.SupabaseDB) {
+      window.SupabaseDB.setDoc('materials_order_stats_log', {
         logs: materialOrderStatsLog,
         updatedAt: new Date().toISOString()
-      }).catch(err => console.warn('Firestore order_stats_log sync err:', err));
+      });
     }
   } catch (e) {
     console.error('saveStoredMaterialStatsLog error:', e);
@@ -341,12 +340,11 @@ function saveStoredMaterialStatsLog() {
 function saveStoredMaterialsOrders() {
   try {
     localStorage.setItem(STORAGE_KEY_MAT_ORDERS, JSON.stringify(materialOrders));
-    const db = getMaterialFirestoreDb();
-    if (db) {
-      db.collection('materials').doc('current_orders').set({
+    if (window.SupabaseDB) {
+      window.SupabaseDB.setDoc('materials_current_orders', {
         orders: materialOrders,
         updatedAt: new Date().toISOString()
-      }).catch(err => console.warn('Firestore material orders sync err:', err));
+      });
     }
   } catch (e) {
     console.error('saveStoredMaterialsOrders error:', e);
@@ -356,12 +354,11 @@ function saveStoredMaterialsOrders() {
 function saveStoredMaterialHistory() {
   try {
     localStorage.setItem(STORAGE_KEY_MAT_SAVED_HISTORY, JSON.stringify(materialSavedHistory));
-    const db = getMaterialFirestoreDb();
-    if (db) {
-      db.collection('materials').doc('saved_history').set({
+    if (window.SupabaseDB) {
+      window.SupabaseDB.setDoc('materials_saved_history', {
         history: materialSavedHistory,
         updatedAt: new Date().toISOString()
-      }).catch(err => console.warn('Firestore material saved_history sync err:', err));
+      });
     }
   } catch (e) {
     console.error('saveStoredMaterialHistory error:', e);
@@ -373,13 +370,12 @@ function saveCustomMasterItem() {
     localStorage.setItem(STORAGE_KEY_MAT_MASTER, JSON.stringify(materialMasterList));
     localStorage.setItem(STORAGE_KEY_MAT_DELETED, JSON.stringify(materialDeletedNames || []));
     updateFrequentMaterialDatalist();
-    const db = getMaterialFirestoreDb();
-    if (db) {
-      db.collection('materials').doc('custom_master').set({
+    if (window.SupabaseDB) {
+      window.SupabaseDB.setDoc('materials_custom_master', {
         items: materialMasterList,
         deletedNames: materialDeletedNames || [],
         updatedAt: new Date().toISOString()
-      }).catch(err => console.warn('Firestore custom master sync err:', err));
+      });
     }
   } catch (e) {
     console.error('saveCustomMasterItem error:', e);
@@ -387,8 +383,7 @@ function saveCustomMasterItem() {
 }
 
 function setupMaterialFirestoreListeners() {
-  const db = getMaterialFirestoreDb();
-  if (!db) return;
+  if (!window.SupabaseDB) return;
 
   if (Array.isArray(materialFirestoreUnsubscribes) && materialFirestoreUnsubscribes.length > 0) {
     materialFirestoreUnsubscribes.forEach(unsub => { if (typeof unsub === 'function') unsub(); });
@@ -396,11 +391,9 @@ function setupMaterialFirestoreListeners() {
   }
 
   // 1. 실시간 이번 주 발주 목록 동기화
-  const unsubOrders = db.collection('materials').doc('current_orders').onSnapshot(doc => {
-    if (typeof updateCloudStatusBadge === 'function') updateCloudStatusBadge('connected', 'DB 연결됨');
-    if (doc.metadata && doc.metadata.hasPendingWrites) return;
-    if (doc.exists && doc.data() && Array.isArray(doc.data().orders)) {
-      materialOrders = doc.data().orders.map(o => ({
+  const unsubOrders = window.SupabaseDB.subscribeKey('materials_current_orders', data => {
+    if (data && Array.isArray(data.orders)) {
+      materialOrders = data.orders.map(o => ({
         ...o,
         category: normalizeMaterialCategory(o.category || o.supplier),
         supplier: normalizeMaterialCategory(o.category || o.supplier)
@@ -412,21 +405,19 @@ function setupMaterialFirestoreListeners() {
       if (capModal && capModal.classList.contains('active')) {
         renderCapturePreviewContent();
       }
-    } else if (!doc.exists && materialOrders.length > 0) {
+    } else if (data === null && materialOrders.length > 0) {
       saveStoredMaterialsOrders();
     }
-  }, err => console.warn('Firestore material listener note:', err));
+  });
 
   // 2. 자주 주문하는 재료 마스터 실시간 동기화
-  const unsubMaster = db.collection('materials').doc('custom_master').onSnapshot(doc => {
-    if (typeof updateCloudStatusBadge === 'function') updateCloudStatusBadge('connected', 'DB 연결됨');
-    if (doc.metadata && doc.metadata.hasPendingWrites) return;
-    if (doc.exists && doc.data() && Array.isArray(doc.data().items)) {
-      if (Array.isArray(doc.data().deletedNames)) {
-        materialDeletedNames = doc.data().deletedNames;
+  const unsubMaster = window.SupabaseDB.subscribeKey('materials_custom_master', data => {
+    if (data && Array.isArray(data.items)) {
+      if (Array.isArray(data.deletedNames)) {
+        materialDeletedNames = data.deletedNames;
         localStorage.setItem(STORAGE_KEY_MAT_DELETED, JSON.stringify(materialDeletedNames));
       }
-      const customItems = doc.data().items
+      const customItems = data.items
         .filter(m => m && m.name && !/^mat_\d+$/.test(String(m.id || '')))
         .map(m => ({
           ...m,
@@ -439,38 +430,34 @@ function setupMaterialFirestoreListeners() {
       localStorage.setItem(STORAGE_KEY_MAT_MASTER, JSON.stringify(materialMasterList));
       renderMaterialMasterGrid();
       renderMaterialSupplierChips();
-    } else if (!doc.exists && materialMasterList.length > 0) {
+    } else if (data === null && materialMasterList.length > 0) {
       saveCustomMasterItem();
     }
-  }, err => console.warn('Firestore material master listener note:', err));
+  });
 
   // 3. 저장된 발주 목록 (입고 확인 체크리스트) 실시간 동기화
-  const unsubHistory = db.collection('materials').doc('saved_history').onSnapshot(doc => {
-    if (typeof updateCloudStatusBadge === 'function') updateCloudStatusBadge('connected', 'DB 연결됨');
-    if (doc.metadata && doc.metadata.hasPendingWrites) return;
-    if (doc.exists && doc.data() && Array.isArray(doc.data().history)) {
-      materialSavedHistory = doc.data().history;
+  const unsubHistory = window.SupabaseDB.subscribeKey('materials_saved_history', data => {
+    if (data && Array.isArray(data.history)) {
+      materialSavedHistory = data.history;
       localStorage.setItem(STORAGE_KEY_MAT_SAVED_HISTORY, JSON.stringify(materialSavedHistory));
       syncMasterListFromOrders();
       renderMaterialTab();
-    } else if (!doc.exists && materialSavedHistory.length > 0) {
+    } else if (data === null && materialSavedHistory.length > 0) {
       saveStoredMaterialHistory();
     }
-  }, err => console.warn('Firestore material saved_history listener note:', err));
+  });
 
   // 4. 누적 주문 통계 로그 실시간 동기화
-  const unsubStats = db.collection('materials').doc('order_stats_log').onSnapshot(doc => {
-    if (typeof updateCloudStatusBadge === 'function') updateCloudStatusBadge('connected', 'DB 연결됨');
-    if (doc.metadata && doc.metadata.hasPendingWrites) return;
-    if (doc.exists && doc.data() && Array.isArray(doc.data().logs)) {
-      materialOrderStatsLog = doc.data().logs;
+  const unsubStats = window.SupabaseDB.subscribeKey('materials_order_stats_log', data => {
+    if (data && Array.isArray(data.logs)) {
+      materialOrderStatsLog = data.logs;
       localStorage.setItem(STORAGE_KEY_MAT_STATS_LOG, JSON.stringify(materialOrderStatsLog));
       syncMasterListFromOrders();
       renderMaterialMasterGrid();
-    } else if (!doc.exists && materialOrderStatsLog.length > 0) {
+    } else if (data === null && materialOrderStatsLog.length > 0) {
       saveStoredMaterialStatsLog();
     }
-  }, err => console.warn('Firestore material order_stats_log listener note:', err));
+  });
 
   materialFirestoreUnsubscribes.push(unsubOrders, unsubMaster, unsubHistory, unsubStats);
 }

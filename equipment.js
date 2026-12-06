@@ -174,69 +174,46 @@ function saveStoredEquipmentCalib(fullOverwrite = false) {
   try {
     normalizeCalibratedDatesState();
     localStorage.setItem(STORAGE_KEY_EQUIP_CALIB, JSON.stringify(equipmentCalibState));
-    const db = getEquipmentFirestoreDb();
-    if (db) {
-      const payload = {
+    if (window.SupabaseDB) {
+      window.SupabaseDB.setDoc('equipment_calibration_data', {
         records: equipmentCalibState.records || {},
         resetAfterDate: equipmentCalibState.resetAfterDate || {},
         calibratedDates: equipmentCalibState.calibratedDates || {},
         updatedAt: new Date().toISOString()
-      };
-      if (fullOverwrite) {
-        db.collection('equipment').doc('calibration_data').set(payload)
-          .catch(err => console.warn('Firestore equipment calibration overwrite sync err:', err));
-      } else {
-        db.collection('equipment').doc('calibration_data').set(payload, { merge: true })
-          .catch(err => console.warn('Firestore equipment calibration merge sync err:', err));
-      }
+      });
     }
   } catch (e) {
     console.error('saveStoredEquipmentCalib error:', e);
   }
 }
 
-// 개별 입력칸 단위 실시간 병합 저장 (다중 사용자 동시 입력 시 서로 다른 칸 덮어쓰기 방지)
+// 개별 입력칸 단위 실시간 병합 저장
 function saveSingleEquipmentFieldToCloud(dateKey, machine, field, rawVal) {
   try {
     localStorage.setItem(STORAGE_KEY_EQUIP_CALIB, JSON.stringify(equipmentCalibState));
-    const db = getEquipmentFirestoreDb();
-    if (!db) return;
-
-    const patch = {
-      records: {
-        [dateKey]: {
-          [machine]: {
-            [field]: rawVal
-          }
-        }
-      },
-      updatedAt: new Date().toISOString()
-    };
-
-    db.collection('equipment').doc('calibration_data').set(patch, { merge: true })
-      .catch(err => console.warn('Firestore equipment field sync err:', err));
+    if (window.SupabaseDB) {
+      window.SupabaseDB.setDoc('equipment_calibration_data', {
+        records: equipmentCalibState.records || {},
+        resetAfterDate: equipmentCalibState.resetAfterDate || {},
+        calibratedDates: equipmentCalibState.calibratedDates || {},
+        updatedAt: new Date().toISOString()
+      });
+    }
   } catch (e) {
     console.error('saveSingleEquipmentFieldToCloud error:', e);
   }
 }
 
 function setupEquipmentFirestoreListeners() {
-  const db = getEquipmentFirestoreDb();
-  if (!db) return;
+  if (!window.SupabaseDB) return;
 
   if (typeof equipFirestoreUnsubscribe === 'function') {
     equipFirestoreUnsubscribe();
     equipFirestoreUnsubscribe = null;
   }
 
-  equipFirestoreUnsubscribe = db.collection('equipment').doc('calibration_data').onSnapshot(doc => {
-    if (typeof updateCloudStatusBadge === 'function') {
-      updateCloudStatusBadge('connected', 'DB 연결됨');
-    }
-    if (doc.metadata && doc.metadata.hasPendingWrites) return;
-
-    if (doc.exists && doc.data()) {
-      const data = doc.data();
+  equipFirestoreUnsubscribe = window.SupabaseDB.subscribeKey('equipment_calibration_data', data => {
+    if (data && typeof data === 'object') {
       const incomingRecords = data.records || {};
       const now = Date.now();
 
@@ -271,10 +248,10 @@ function setupEquipmentFirestoreListeners() {
       } else {
         renderEquipmentTab();
       }
-    } else if (!doc.exists && Object.keys(equipmentCalibState.records || {}).length > 0) {
+    } else if (data === null && Object.keys(equipmentCalibState.records || {}).length > 0) {
       saveStoredEquipmentCalib(true);
     }
-  }, err => console.warn('Firestore equipment listener note:', err));
+  });
 }
 
 function syncInputsFromStateWithoutFocusLoss() {

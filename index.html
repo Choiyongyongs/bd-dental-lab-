@@ -10,7 +10,10 @@
   <meta name="daumoa" content="noindex, nofollow" />
   <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet" />
   <title>서울비디치과기공실</title>
-  <!-- Firebase App & Cloud Firestore SDK (Compat v10) -->
+  <!-- Supabase JS SDK v2 (단일 통합 클라우드 DB) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-db.js?v=1796579000000"></script>
+  <!-- 기존 Firebase 데이터 이관용 SDK (이관 완료 후 제거 가능) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <script src="firebase-config.js"></script>
@@ -946,8 +949,8 @@
   <!-- html2canvas for capturing materials order -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <link rel="stylesheet" href="materials-lunch.css?v=1793187000000">
-  <script src="materials.js?v=1793189000000"></script>
-  <script src="equipment.js?v=1793188000000"></script>
+  <script src="materials.js?v=1796579000000"></script>
+  <script src="equipment.js?v=1796579000000"></script>
 </head>
 <body>
 <div class="container">
@@ -970,6 +973,7 @@
         <button class="tab-btn" onclick="switchTab('stats')"><span class="tab-icon">📊</span><span class="tab-text">통계</span></button>
         <button class="tab-btn" onclick="switchTab('material')"><span class="tab-icon">📦</span><span class="tab-text">재료</span></button>
         <button class="tab-btn" onclick="switchTab('equipment')"><span class="tab-icon">⚙️</span><span class="tab-text">장비</span></button>
+        <button class="tab-btn" onclick="switchTab('confirm')"><span class="tab-icon">🦷</span><span class="tab-text">컨펌</span></button>
       </div>
     </div>
   </div>
@@ -1195,8 +1199,9 @@
       </div>
     </div>
 
-    <!-- 데이터 관리 (백업/내보내기) -->
+    <!-- 데이터 관리 (백업/내보내기 및 Firebase → Supabase 이관) -->
     <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap;">
+      <button type="button" onclick="window.SupabaseDB && window.SupabaseDB.migrateFromFirebaseToSupabase()" style="background: #eef2ff; border: 1.5px solid #818cf8; color: #3730a3; font-weight: 800;">☁️ Firebase → Supabase 기존 데이터 옮기기</button>
       <button onclick="exportDataToJson()">📥 데이터 백업 (JSON)</button>
       <button onclick="importDataFromJson()">📤 데이터 복원</button>
       <input type="file" id="json-file-input" accept=".json" style="display: none;" onchange="handleFileChosen(event)">
@@ -1358,6 +1363,18 @@
           <tbody id="equipment-table-body"></tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- 7. 보철 3D 디자인 컨펌 탭 -->
+  <div id="tab-confirm" class="tab-content">
+    <div style="width: 100%; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; background: #f8fafc; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);">
+      <iframe
+        id="confirm-app-frame"
+        data-src="./confirm/index.html"
+        title="보철 디자인 컨펌 시스템"
+        style="width: 100%; height: calc(100vh - 145px); min-height: 760px; border: none; display: block; background: #f8fafc;"
+      ></iframe>
     </div>
   </div>
 
@@ -2045,28 +2062,12 @@
 
 <script>
   /* =========================================================================
-     0. Firebase Cloud Firestore 실시간 클라우드 데이터베이스 모듈
+     0. Supabase 단일 클라우드 데이터베이스 & 실시간 동기화 모듈
      ========================================================================= */
   let firebaseApp = null;
   let firebaseDb = null;
   let isFirebaseReady = false;
   let isSyncingToCloud = false;
-
-  function getActiveFirebaseConfig() {
-    if (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey && window.FIREBASE_CONFIG.projectId) {
-      return window.FIREBASE_CONFIG;
-    }
-    try {
-      const saved = localStorage.getItem('duty_firebase_config');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.apiKey && parsed.projectId) {
-          return parsed;
-        }
-      }
-    } catch(e) {}
-    return null;
-  }
 
   function updateCloudStatusBadge(status, text) {
     const badge = document.getElementById('cloud-status-badge');
@@ -2077,38 +2078,21 @@
   }
 
   function initFirebase() {
-    const config = getActiveFirebaseConfig();
-    if (!config) {
+    if (!window.SupabaseDB) {
       updateCloudStatusBadge('error', 'DB 연결 안됨');
       return;
     }
 
-    updateCloudStatusBadge('disconnected', 'DB 연결 확인 중...');
+    setupFirestoreListeners();
 
-    try {
-      if (typeof firebase === 'undefined') {
-        console.warn('Firebase SDK not loaded.');
-        updateCloudStatusBadge('error', 'DB 연결 안됨');
-        return;
-      }
+    // 재료, 장비 모듈 Supabase 리스너 등록
+    if (typeof setupMaterialFirestoreListeners === 'function') setupMaterialFirestoreListeners();
+    if (typeof setupEquipmentFirestoreListeners === 'function') setupEquipmentFirestoreListeners();
 
-      if (!firebaseApp) {
-        firebaseApp = (firebase.apps && firebase.apps.length) ? firebase.app() : firebase.initializeApp(config);
-        firebaseDb = firebase.firestore();
-        window.firebaseDb = firebaseDb;
-      }
-
-      setupFirestoreListeners();
-      checkAndMigrateLocalDataToFirestore();
-
-      // 재료, 장비 모듈 Firebase 리스너 등록
-      if (typeof setupMaterialFirestoreListeners === 'function') setupMaterialFirestoreListeners();
-      if (typeof setupEquipmentFirestoreListeners === 'function') setupEquipmentFirestoreListeners();
-    } catch (err) {
-      console.error('Firebase init error:', err);
-      isFirebaseReady = false;
-      updateCloudStatusBadge('error', 'DB 연결 안됨');
-    }
+    // 전체 초기 동기화 및 Realtime 구독 시작
+    window.SupabaseDB.initAndSyncAll().then(ok => {
+      isFirebaseReady = !!ok;
+    });
   }
 
   function renderCurrentActiveTab() {
@@ -2126,277 +2110,174 @@
   }
 
   function setupFirestoreListeners() {
-    if (!firebaseDb) return;
+    if (!window.SupabaseDB) return;
 
-    // 1. Leaves collection
-    firebaseDb.collection('leaves').onSnapshot(snapshot => {
+    // 1. Leaves
+    window.SupabaseDB.subscribeKey('leaves', data => {
       isFirebaseReady = true;
-      updateCloudStatusBadge('connected', 'DB 연결됨');
       if (isSyncingToCloud) return;
-      if (snapshot.metadata && snapshot.metadata.hasPendingWrites) return;
-      const list = [];
-      let hasYonghee1 = false;
-      snapshot.forEach(doc => {
-        const item = { id: doc.id, ...doc.data() };
-        if (item.person === '용희1') {
-          item.person = '용희';
-          hasYonghee1 = true;
-        }
-        list.push(item);
-      });
-      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      localStorage.setItem('duty_leaves_list', JSON.stringify(list));
-      if (hasYonghee1) {
-        saveStoredLeaves(list);
+      if (Array.isArray(data)) {
+        let hasYonghee1 = false;
+        const list = data.map(item => {
+          const copy = { ...item };
+          if (copy.person === '용희1') {
+            copy.person = '용희';
+            hasYonghee1 = true;
+          }
+          return copy;
+        });
+        list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        localStorage.setItem('duty_leaves_list', JSON.stringify(list));
+        if (hasYonghee1) saveStoredLeaves(list);
+        renderCurrentActiveTab();
+      } else if (data === null) {
+        const localLeaves = getStoredLeaves();
+        if (localLeaves.length > 0) saveStoredLeaves(localLeaves);
       }
-      renderCurrentActiveTab();
-    }, err => {
-      console.error('Firestore leaves listener error:', err);
-      isFirebaseReady = false;
-      updateCloudStatusBadge('error', 'DB 연결 안됨');
     });
 
-    // 2. Overtimes collection
-    firebaseDb.collection('overtimes').onSnapshot(snapshot => {
+    // 2. Overtimes
+    window.SupabaseDB.subscribeKey('overtimes', data => {
       isFirebaseReady = true;
-      updateCloudStatusBadge('connected', 'DB 연결됨');
       if (isSyncingToCloud) return;
-      if (snapshot.metadata && snapshot.metadata.hasPendingWrites) return;
-      const list = [];
-      let hasYonghee1 = false;
-      snapshot.forEach(doc => {
-        const item = { id: doc.id, ...doc.data() };
-        if (item.person === '용희1') {
-          item.person = '용희';
-          hasYonghee1 = true;
-        }
-        list.push(item);
-      });
-      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      localStorage.setItem('duty_overtime_list', JSON.stringify(list));
-      if (hasYonghee1) {
-        saveStoredOvertimes(list);
+      if (Array.isArray(data)) {
+        let hasYonghee1 = false;
+        const list = data.map(item => {
+          const copy = { ...item };
+          if (copy.person === '용희1') {
+            copy.person = '용희';
+            hasYonghee1 = true;
+          }
+          return copy;
+        });
+        list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        localStorage.setItem('duty_overtime_list', JSON.stringify(list));
+        if (hasYonghee1) saveStoredOvertimes(list);
+        renderCurrentActiveTab();
+      } else if (data === null) {
+        const localOt = getStoredOvertimes();
+        if (localOt.length > 0) saveStoredOvertimes(localOt);
       }
-      renderCurrentActiveTab();
-    }, err => {
-      console.error('Firestore overtimes listener error:', err);
-      isFirebaseReady = false;
-      updateCloudStatusBadge('error', 'DB 연결 안됨');
     });
 
-    // 3. Swaps collection
-    firebaseDb.collection('swaps').onSnapshot(snapshot => {
+    // 3. Swaps
+    window.SupabaseDB.subscribeKey('swaps', data => {
       isFirebaseReady = true;
-      updateCloudStatusBadge('connected', 'DB 연결됨');
       if (isSyncingToCloud) return;
-      if (snapshot.metadata && snapshot.metadata.hasPendingWrites) return;
-      const list = [];
-      snapshot.forEach(doc => {
-        list.push({ id: doc.id, ...doc.data() });
-      });
-      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      localStorage.setItem('duty_swaps_list', JSON.stringify(list));
-      renderCurrentActiveTab();
-    }, err => {
-      console.error('Firestore swaps listener error:', err);
-      isFirebaseReady = false;
-      updateCloudStatusBadge('error', 'DB 연결 안됨');
+      if (Array.isArray(data)) {
+        const list = [...data].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        localStorage.setItem('duty_swaps_list', JSON.stringify(list));
+        renderCurrentActiveTab();
+      } else if (data === null) {
+        const localSwaps = getStoredSwaps();
+        if (localSwaps.length > 0) saveStoredSwaps(localSwaps);
+      }
     });
 
     // 4. Group settings & Member roster
-    firebaseDb.collection('config').doc('group_settings').onSnapshot(doc => {
+    window.SupabaseDB.subscribeKey('config_group_settings', data => {
       isFirebaseReady = true;
-      updateCloudStatusBadge('connected', 'DB 연결됨');
       if (isSyncingToCloud) return;
-      if (doc.metadata && doc.metadata.hasPendingWrites) return;
-      if (doc.exists) {
-        const data = doc.data();
-        if (data) {
-          let groupNeedResave = false;
-          if (data.personGroup) {
-            personGroup = data.personGroup;
-            if (personGroup['용희1']) {
-              personGroup['용희'] = personGroup['용희1'];
-              delete personGroup['용희1'];
-              groupNeedResave = true;
-            }
-            localStorage.setItem('duty_personGroup', JSON.stringify(personGroup));
+      if (data && typeof data === 'object') {
+        let groupNeedResave = false;
+        if (data.personGroup) {
+          personGroup = data.personGroup;
+          if (personGroup['용희1']) {
+            personGroup['용희'] = personGroup['용희1'];
+            delete personGroup['용희1'];
+            groupNeedResave = true;
           }
-          if (Array.isArray(data.allMembers) && data.allMembers.length > 0) {
-            ALL_MEMBERS = data.allMembers;
-            if (ALL_MEMBERS.includes('용희1')) {
-              ALL_MEMBERS = Array.from(new Set(ALL_MEMBERS.map(m => m === '용희1' ? '용희' : m)));
-              groupNeedResave = true;
-            }
-            localStorage.setItem('duty_allMembers', JSON.stringify(ALL_MEMBERS));
-          }
-          if (Array.isArray(data.dutyRoster) && data.dutyRoster.length > 0) {
-            DUTY_ROSTER = data.dutyRoster;
-            if (DUTY_ROSTER.includes('용희1')) {
-              DUTY_ROSTER = Array.from(new Set(DUTY_ROSTER.map(m => m === '용희1' ? '용희' : m)));
-              groupNeedResave = true;
-            }
-            localStorage.setItem('duty_dutyRoster', JSON.stringify(DUTY_ROSTER));
-          }
-          if (data.excelRenames) {
-            applyMemberRenamesToExcelData(data.excelRenames);
-          }
-          if (groupNeedResave) {
-            cloudSaveGroupSettings(personGroup, ALL_MEMBERS, DUTY_ROSTER, JSON.parse(localStorage.getItem('duty_excel_renames') || '{}'));
-          }
-          renderMemberFilterChips();
-          renderCurrentActiveTab();
+          localStorage.setItem('duty_personGroup', JSON.stringify(personGroup));
         }
+        if (Array.isArray(data.allMembers) && data.allMembers.length > 0) {
+          ALL_MEMBERS = data.allMembers;
+          if (ALL_MEMBERS.includes('용희1')) {
+            ALL_MEMBERS = Array.from(new Set(ALL_MEMBERS.map(m => m === '용희1' ? '용희' : m)));
+            groupNeedResave = true;
+          }
+          localStorage.setItem('duty_allMembers', JSON.stringify(ALL_MEMBERS));
+        }
+        if (Array.isArray(data.dutyRoster) && data.dutyRoster.length > 0) {
+          DUTY_ROSTER = data.dutyRoster;
+          if (DUTY_ROSTER.includes('용희1')) {
+            DUTY_ROSTER = Array.from(new Set(DUTY_ROSTER.map(m => m === '용희1' ? '용희' : m)));
+            groupNeedResave = true;
+          }
+          localStorage.setItem('duty_dutyRoster', JSON.stringify(DUTY_ROSTER));
+        }
+        if (data.excelRenames) {
+          applyMemberRenamesToExcelData(data.excelRenames);
+        }
+        if (groupNeedResave) {
+          cloudSaveGroupSettings(personGroup, ALL_MEMBERS, DUTY_ROSTER, JSON.parse(localStorage.getItem('duty_excel_renames') || '{}'));
+        }
+        renderMemberFilterChips();
+        renderCurrentActiveTab();
+      } else if (data === null) {
+        cloudSaveGroupSettings(personGroup, ALL_MEMBERS, DUTY_ROSTER);
       }
-    }, err => {
-      console.error('Firestore group settings error:', err);
-      isFirebaseReady = false;
-      updateCloudStatusBadge('error', 'DB 연결 안됨');
     });
 
     // 5. Leave grants & Member hire dates
-    firebaseDb.collection('config').doc('leave_grants').onSnapshot(doc => {
+    window.SupabaseDB.subscribeKey('config_leave_grants', data => {
       isFirebaseReady = true;
-      updateCloudStatusBadge('connected', 'DB 연결됨');
       if (isSyncingToCloud) return;
-      if (doc.metadata && doc.metadata.hasPendingWrites) return;
-      if (doc.exists) {
-        const data = doc.data();
-        if (data) {
-          if (data.hireDates) {
-            localStorage.setItem('duty_member_hire_dates', JSON.stringify(data.hireDates));
-          }
-          if (data.grants) {
-            localStorage.setItem('duty_leave_grants_by_year', JSON.stringify(data.grants));
-            localStorage.setItem('duty_leave_grants', JSON.stringify(data.grants));
-          }
-          renderCurrentActiveTab();
+      if (data && typeof data === 'object') {
+        if (data.hireDates) {
+          localStorage.setItem('duty_member_hire_dates', JSON.stringify(data.hireDates));
         }
+        if (data.grants) {
+          localStorage.setItem('duty_leave_grants_by_year', JSON.stringify(data.grants));
+          localStorage.setItem('duty_leave_grants', JSON.stringify(data.grants));
+        }
+        renderCurrentActiveTab();
+      } else if (data === null) {
+        cloudSaveLeaveGrants(getAllStoredLeaveGrants(), getStoredHireDates());
       }
-    }, err => {
-      console.error('Firestore leave grants error:', err);
-      isFirebaseReady = false;
-      updateCloudStatusBadge('error', 'DB 연결 안됨');
     });
   }
 
-  async function checkAndMigrateLocalDataToFirestore() {
-    if (!firebaseDb) return;
-    try {
-      const leavesSnap = await firebaseDb.collection('leaves').limit(1).get();
-      if (leavesSnap.empty) {
-        const localLeaves = getStoredLeaves();
-        if (localLeaves.length > 0) {
-          const batch = firebaseDb.batch();
-          localLeaves.forEach(l => {
-            const ref = firebaseDb.collection('leaves').doc(String(l.id));
-            batch.set(ref, l);
-          });
-          await batch.commit();
-        }
-      }
-
-      const otSnap = await firebaseDb.collection('overtimes').limit(1).get();
-      if (otSnap.empty) {
-        const localOt = getStoredOvertimes();
-        if (localOt.length > 0) {
-          const batch = firebaseDb.batch();
-          localOt.forEach(o => {
-            const ref = firebaseDb.collection('overtimes').doc(String(o.id));
-            batch.set(ref, o);
-          });
-          await batch.commit();
-        }
-      }
-
-      const swapsSnap = await firebaseDb.collection('swaps').limit(1).get();
-      if (swapsSnap.empty) {
-        const localSwaps = getStoredSwaps();
-        if (localSwaps.length > 0) {
-          const batch = firebaseDb.batch();
-          localSwaps.forEach(s => {
-            const ref = firebaseDb.collection('swaps').doc(String(s.id));
-            batch.set(ref, s);
-          });
-          await batch.commit();
-        }
-      }
-
-      const groupDoc = await firebaseDb.collection('config').doc('group_settings').get();
-      if (!groupDoc.exists) {
-        await firebaseDb.collection('config').doc('group_settings').set({ personGroup });
-      }
-
-      const grantDoc = await firebaseDb.collection('config').doc('leave_grants').get();
-      if (!grantDoc.exists) {
-        const allGrants = getAllStoredLeaveGrants();
-        const hireDates = getStoredHireDates();
-        await firebaseDb.collection('config').doc('leave_grants').set({ grants: allGrants, hireDates });
-      }
-    } catch(err) {
-      console.warn('Migration check note:', err);
-    }
-  }
-
   async function syncListToFirestore(collectionName, currentList) {
-    if (!firebaseDb || !isFirebaseReady) return;
+    if (!window.SupabaseDB) return;
     try {
       isSyncingToCloud = true;
-      const snap = await firebaseDb.collection(collectionName).get();
-      const currentIds = new Set(currentList.map(item => String(item.id)));
-      const batch = firebaseDb.batch();
-
-      snap.forEach(doc => {
-        if (!currentIds.has(doc.id)) {
-          batch.delete(doc.ref);
-        }
-      });
-
-      currentList.forEach(item => {
-        const docRef = firebaseDb.collection(collectionName).doc(String(item.id));
-        const cleanItem = JSON.parse(JSON.stringify(item));
-        batch.set(docRef, cleanItem);
-      });
-
-      await batch.commit();
+      await window.SupabaseDB.setDoc(collectionName, Array.isArray(currentList) ? currentList : []);
     } catch (err) {
-      console.error(`Firestore ${collectionName} sync error:`, err);
+      console.error(`Supabase ${collectionName} sync error:`, err);
     } finally {
       setTimeout(() => { isSyncingToCloud = false; }, 300);
     }
   }
 
   function cloudSaveLeaveGrants(grants, hireDates = null) {
-    if (firebaseDb && isFirebaseReady) {
-      const cleanGrants = JSON.parse(JSON.stringify(grants || getAllStoredLeaveGrants()));
-      const cleanHireDates = JSON.parse(JSON.stringify(hireDates || getStoredHireDates()));
-      firebaseDb.collection('config').doc('leave_grants').set({
-        grants: cleanGrants,
-        hireDates: cleanHireDates
-      }).catch(e => console.error(e));
-    }
+    if (!window.SupabaseDB) return;
+    const cleanGrants = JSON.parse(JSON.stringify(grants || getAllStoredLeaveGrants()));
+    const cleanHireDates = JSON.parse(JSON.stringify(hireDates || getStoredHireDates()));
+    window.SupabaseDB.setDoc('config_leave_grants', {
+      grants: cleanGrants,
+      hireDates: cleanHireDates
+    });
   }
 
   function cloudSaveGroupSettings(pg, members, roster, excelRenames = null) {
-    if (firebaseDb && isFirebaseReady) {
-      const cleanPg = JSON.parse(JSON.stringify(pg || {}));
-      const cleanMembers = JSON.parse(JSON.stringify(members || ALL_MEMBERS));
-      const cleanRoster = JSON.parse(JSON.stringify(roster || DUTY_ROSTER));
-      const payload = { 
-        personGroup: cleanPg,
-        allMembers: cleanMembers,
-        dutyRoster: cleanRoster
-      };
-      if (excelRenames) {
-        payload.excelRenames = JSON.parse(JSON.stringify(excelRenames));
-      } else {
-        try {
-          const savedRenames = localStorage.getItem('duty_excel_renames');
-          if (savedRenames) payload.excelRenames = JSON.parse(savedRenames);
-        } catch(e) {}
-      }
-      firebaseDb.collection('config').doc('group_settings').set(payload).catch(e => console.error(e));
+    if (!window.SupabaseDB) return;
+    const cleanPg = JSON.parse(JSON.stringify(pg || {}));
+    const cleanMembers = JSON.parse(JSON.stringify(members || ALL_MEMBERS));
+    const cleanRoster = JSON.parse(JSON.stringify(roster || DUTY_ROSTER));
+    const payload = {
+      personGroup: cleanPg,
+      allMembers: cleanMembers,
+      dutyRoster: cleanRoster
+    };
+    if (excelRenames) {
+      payload.excelRenames = JSON.parse(JSON.stringify(excelRenames));
+    } else {
+      try {
+        const savedRenames = localStorage.getItem('duty_excel_renames');
+        if (savedRenames) payload.excelRenames = JSON.parse(savedRenames);
+      } catch(e) {}
     }
+    window.SupabaseDB.setDoc('config_group_settings', payload);
   }
 
 
@@ -3048,7 +2929,7 @@
     }
 
     if (changed) {
-      if (firebaseDb && isFirebaseReady) {
+      if (window.SupabaseDB && window.isSupabaseReady) {
         cloudSaveGroupSettings(personGroup, ALL_MEMBERS, DUTY_ROSTER);
       }
       renderMemberFilterChips();
@@ -3071,7 +2952,7 @@
 
   function saveStoredLeaves(list) {
     localStorage.setItem('duty_leaves_list', JSON.stringify(list));
-    if (firebaseDb && isFirebaseReady) {
+    if (window.SupabaseDB) {
       syncListToFirestore('leaves', list);
     }
   }
@@ -3085,7 +2966,7 @@
 
   function saveStoredOvertimes(list) {
     localStorage.setItem('duty_overtime_list', JSON.stringify(list));
-    if (firebaseDb && isFirebaseReady) {
+    if (window.SupabaseDB) {
       syncListToFirestore('overtimes', list);
     }
   }
@@ -3102,7 +2983,7 @@
 
   function saveStoredSwaps(list) {
     localStorage.setItem('duty_swaps_list', JSON.stringify(list));
-    if (firebaseDb && isFirebaseReady) {
+    if (window.SupabaseDB) {
       syncListToFirestore('swaps', list);
     }
   }
@@ -3153,6 +3034,11 @@
     } else if (tabId === 'equipment') {
       if (typeof goTodayEquipmentWeek === 'function') goTodayEquipmentWeek();
       else if (typeof renderEquipmentTab === 'function') renderEquipmentTab();
+    } else if (tabId === 'confirm') {
+      const frame = document.getElementById('confirm-app-frame');
+      if (frame && !frame.getAttribute('src')) {
+        frame.setAttribute('src', frame.getAttribute('data-src') || './confirm/index.html');
+      }
     }
   }
 
