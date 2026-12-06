@@ -947,7 +947,6 @@
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <link rel="stylesheet" href="materials-lunch.css?v=1793187000000">
   <script src="materials.js?v=1793189000000"></script>
-  <script src="lunch.js?v=1793183400000"></script>
   <script src="equipment.js?v=1793188000000"></script>
 </head>
 <body>
@@ -970,7 +969,6 @@
         <button class="tab-btn" onclick="switchTab('overtime')"><span class="tab-icon">⏰</span><span class="tab-text">연장</span></button>
         <button class="tab-btn" onclick="switchTab('stats')"><span class="tab-icon">📊</span><span class="tab-text">통계</span></button>
         <button class="tab-btn" onclick="switchTab('material')"><span class="tab-icon">📦</span><span class="tab-text">재료</span></button>
-        <button class="tab-btn" onclick="switchTab('lunch')"><span class="tab-icon">🍱</span><span class="tab-text">점심</span></button>
         <button class="tab-btn" onclick="switchTab('equipment')"><span class="tab-icon">⚙️</span><span class="tab-text">장비</span></button>
       </div>
     </div>
@@ -1312,104 +1310,7 @@
     </div>
   </div>
 
-  <!-- 6. 점심 식사 주문서 탭 -->
-  <div id="tab-lunch" class="tab-content">
-    <div class="header">
-      <div>
-        <div class="title">🍱 점심 식사 주문서</div>
-        <div style="font-size: 13px; color: #64748b; margin-top: 4px;">출근/식사인원 체크, 실시간 예산 계산 및 식당 랜덤 추첨기</div>
-      </div>
-      <div class="controls">
-        <button type="button" class="btn-primary" onclick="openLunchRouletteModal()" style="background: #9333ea; border-color: #7e22ce; font-weight: 700;">🎲 오늘 뭐먹지?</button>
-        <button type="button" onclick="openBudgetModal()" style="font-weight: 700; background: #f0fdf4; border: 1.5px solid #86efac; color: #166534;">💵 식대 설정 (<span id="lunch-header-per-budget">11,000</span>원)</button>
-      </div>
-    </div>
-
-    <!-- 1. 오늘 식사 인원 & 예산 바 -->
-    <div class="lunch-budget-header-card">
-      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-        <span style="font-size: 15px; font-weight: 800; color: #0f172a;">🍚 오늘 식사 인원:</span>
-        <div class="lunch-count-controller">
-          <button type="button" class="lunch-count-btn" onclick="changeEatingCount(-1)" title="1명 감소">-</button>
-          <input type="number" id="lunch-eating-count-input" min="0" max="99" value="5" style="width: 44px; text-align: center; border: none; background: transparent; font-size: 16px; font-weight: 900; color: #1e3a8a; outline: none; cursor: pointer;" onclick="this.select()" onfocus="this.select()" onchange="updateEatingCountDirect(this.value)" title="클릭하여 인원수 직접 입력" />
-          <span style="font-weight: 700; font-size: 13.5px; color: #475569; margin-right: 2px;">명</span>
-          <button type="button" class="lunch-count-btn" onclick="changeEatingCount(1)" title="1명 증가">+</button>
-        </div>
-        <button type="button" onclick="resetEatingCountToWorking()" style="padding: 5px 11px; font-size: 12px; font-weight: 700; background: #e0f2fe; border: 1px solid #7dd3fc; color: #0369a1; border-radius: 6px; cursor: pointer;">
-          🔄 출근 인원으로 맞춤 <span id="lunch-working-count-info" style="font-size: 11px; font-weight: normal;">(오늘 출근: 5명)</span>
-        </button>
-      </div>
-
-      <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
-        <div>
-          <span style="font-size: 12.5px; color: #64748b;">1인당 식대:</span>
-          <span id="lunch-summary-per-budget" style="font-size: 14px; font-weight: 800; color: #0f172a; margin-left: 4px;">11,000원</span>
-        </div>
-        <div style="color: #cbd5e1;">|</div>
-        <div style="display: flex; align-items: baseline; gap: 6px;">
-          <span style="font-size: 13.5px; font-weight: 700; color: #64748b;">💰 오늘 총 예산:</span>
-          <span id="lunch-summary-total-budget" style="font-size: 20px; font-weight: 900; color: #2563eb;">55,000원</span>
-        </div>
-      </div>
-    </div>
-
-
-
-    <!-- 3. 식당별 메뉴판 & 주문서 그리드 (2분할) -->
-    <div class="order-layout-grid">
-      <!-- 좌측: 식당 메뉴판 & 식당 목록 2줄 배치 -->
-      <div class="card">
-        <div class="card-title" style="justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-          <span id="selected-restaurant-title">🍴 식당 메뉴판</span>
-          <button type="button" class="btn-primary" onclick="openAddMenuModal()" style="padding: 5px 10px; font-size: 12px; background: #2563eb;">
-            ➕ 새 메뉴 추가
-          </button>
-        </div>
-
-        <!-- 식당 목록 탭바 (2줄 5열 그리드로 모든 식당 상시 노출) -->
-        <div id="restaurant-tab-bar" class="restaurant-tabs"></div>
-
-        <!-- 선택된 식당의 메뉴 목록 (담기 누르면 즉시 주문서에 추가) -->
-        <div id="restaurant-menu-list-grid" class="menu-list-grid"></div>
-      </div>
-
-      <!-- 우측: 상단 버튼 바 + 오늘 점심 주문서 -->
-      <div style="min-width: 0; width: 100%;">
-        <!-- 오늘 점심 주문서 바로 위 액션 버튼 바 -->
-        <div class="order-section-action-bar">
-          <button type="button" class="btn-primary" onclick="copyLunchOrderText()" style="background: #10b981; border-color: #059669;">📋 주문서 카톡 복사</button>
-          <button type="button" class="btn-danger" onclick="clearAllLunchOrders()">🔄 주문 초기화</button>
-        </div>
-
-        <div class="card">
-          <div class="card-title" style="justify-content: space-between;">
-            <span>📋 오늘 점심 주문서</span>
-            <span style="font-size: 12px; color: #64748b;">메뉴별 수량 조정 및 실시간 예산 비교</span>
-          </div>
-
-          <!-- 주문서 상단 실시간 예산 비교 배너 (오바 / 남은 금액 체크) -->
-          <div id="lunch-order-budget-comparison" class="order-budget-banner"></div>
-
-          <!-- 메뉴별 주문 테이블 (2줄 레이아웃) -->
-          <div class="data-table-container" style="overflow-x: hidden;">
-            <table class="data-table order-two-line-table">
-              <tbody id="lunch-orders-tbody"></tbody>
-            </table>
-          </div>
-
-          <!-- 식당 주문용 최종 합산 취합 박스 -->
-          <div style="margin-top: 16px; border-top: 1.5px solid #f1f5f9; padding-top: 14px;">
-            <div style="font-size: 13px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">
-              📞 식당 주문용 요약 취합 (배달/전화 주문 시 확인용)
-            </div>
-            <div id="lunch-orders-aggregated-box" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px;"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 7. 장비 캘리브레이션 탭 -->
+  <!-- 6. 장비 캘리브레이션 탭 -->
   <div id="tab-equipment" class="tab-content">
     <div class="header">
       <div>
@@ -1597,110 +1498,6 @@
       </span>
       <button type="button" onclick="closeMaterialCaptureModal()">닫기</button>
     </div>
-  </div>
-</div>
-
-<!-- 식당 메뉴 추가/수정 모달 -->
-<div class="modal-overlay" id="menu-manage-modal">
-  <div class="modal-card" style="max-width: 400px;">
-    <h3 id="menu-manage-modal-title">➕ 새 메뉴 추가</h3>
-    <div style="font-size: 13px; color: #64748b; margin-top: 4px;">식당: <strong id="modal-menu-rest-name" style="color: #2563eb;">-</strong></div>
-    <form onsubmit="submitMenuManage(event)">
-      <div style="display: flex; flex-direction: column; gap: 14px; margin-top: 14px;">
-        <div class="form-group">
-          <label>메뉴명 *</label>
-          <input type="text" id="modal-menu-name-input" required placeholder="예: 해물짬뽕, 가츠동 등" style="width: 100%;" />
-        </div>
-        <div class="form-group">
-          <label>가격 (원) *</label>
-          <input type="number" id="modal-menu-price-input" required step="100" min="0" placeholder="예: 9000" style="width: 100%;" />
-        </div>
-      </div>
-      <div class="modal-footer" style="margin-top: 20px;">
-        <button type="button" onclick="closeMenuManageModal()">취소</button>
-        <button type="submit" class="btn-primary">저장</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- 1인당 식대 설정 모달 -->
-<!-- 오늘 점심 뭐먹지? 팝업 모달 -->
-<div class="modal-overlay" id="lunch-roulette-modal">
-  <div class="modal-card" style="max-width: 680px; width: 95%; max-height: 90vh; overflow-y: auto;">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; border-bottom: 1.5px solid #f3e8ff; padding-bottom: 10px;">
-      <div>
-        <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #6b21a8;">🎲 오늘 점심 뭐 먹지?</h3>
-        <div style="font-size: 12.5px; color: #7e22ce; margin-top: 3px;">가고 싶은 후보 식당들을 선택한 후 [랜덤 식당 추첨] 버튼을 눌러보세요!</div>
-      </div>
-      <button type="button" class="btn-danger" style="padding: 4px 10px; font-size: 13px;" onclick="closeLunchRouletteModal()">✕</button>
-    </div>
-
-    <div style="display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-bottom: 12px; flex-wrap: wrap;">
-      <button type="button" style="padding: 5px 10px; font-size: 12px;" onclick="selectAllCandidateRestaurants(true)">전체 선택</button>
-      <button type="button" style="padding: 5px 10px; font-size: 12px;" onclick="selectAllCandidateRestaurants(false)">전체 해제</button>
-      <button type="button" id="btn-run-roulette" class="btn-primary" style="background: #9333ea; border-color: #7e22ce; font-weight: 800; font-size: 13px; padding: 6px 16px;" onclick="runLunchRoulette()">
-        🎰 랜덤 식당 추첨!
-      </button>
-    </div>
-
-    <!-- 10개 식당 선택 칩 그리드 -->
-    <div id="restaurant-candidate-grid" class="restaurant-select-grid" style="margin-bottom: 14px;"></div>
-
-    <!-- 추첨 결과 디스플레이 박스 -->
-    <div id="roulette-result-display" class="roulette-display-box" style="margin-bottom: 16px;">
-      <div style="color: #a855f7; font-size: 13.5px; font-weight: 600;">
-        💡 위 후보 식당 중 가고 싶은 곳들을 고른 뒤 <strong>[🎰 랜덤 식당 추첨!]</strong> 버튼을 누르세요.
-      </div>
-    </div>
-
-    <div class="modal-footer" style="margin-top: 10px; justify-content: flex-end;">
-      <button type="button" onclick="closeLunchRouletteModal()">닫기</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="lunch-budget-modal">
-  <div class="modal-card" style="max-width: 380px;">
-    <h3>💵 1인당 식대 설정</h3>
-    <p style="font-size: 13px; color: #64748b; margin: 4px 0 16px 0; line-height: 1.4;">
-      기본 식대를 입력하시면 식사 인원수와 곱하여 오늘 총 예산이 자동 계산됩니다.
-    </p>
-    <form onsubmit="submitBudgetModal(event)">
-      <div class="form-group">
-        <label>1인당 기준 식대 (원)</label>
-        <input type="number" id="modal-budget-input" required min="0" step="500" value="11000" style="width: 100%; font-size: 16px; font-weight: 800; padding: 10px;" />
-      </div>
-      <div class="modal-footer" style="margin-top: 20px;">
-        <button type="button" onclick="closeBudgetModal()">취소</button>
-        <button type="submit" class="btn-primary" style="background: #16a34a; border-color: #15803d;">저장 및 적용</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- 점심 주문서 담기 모달 (직원 선택) -->
-<div class="modal-overlay" id="add-order-modal">
-  <div class="modal-card" style="max-width: 440px;">
-    <h3>🍱 주문서에 메뉴 담기</h3>
-    <div id="order-modal-info" style="font-size: 14px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px; margin: 12px 0;"></div>
-    <form onsubmit="submitAddOrder(event)">
-      <div style="display: flex; flex-direction: column; gap: 14px;">
-        <div class="form-group">
-          <label>주문 직원 선택 *</label>
-          <select id="order-modal-member-select" style="width: 100%;"></select>
-        </div>
-        <div class="form-group">
-          <label>수량</label>
-          <input type="number" id="order-modal-qty" value="1" min="1" max="20" style="width: 100%;" />
-        </div>
-
-      </div>
-      <div class="modal-footer" style="margin-top: 20px;">
-        <button type="button" onclick="closeAddOrderModal()">취소</button>
-        <button type="submit" class="btn-primary" style="background: #2563eb;">주문서에 추가</button>
-      </div>
-    </form>
   </div>
 </div>
 
@@ -2304,9 +2101,8 @@
       setupFirestoreListeners();
       checkAndMigrateLocalDataToFirestore();
 
-      // 재료, 점심, 장비 모듈 Firebase 리스너 등록
+      // 재료, 장비 모듈 Firebase 리스너 등록
       if (typeof setupMaterialFirestoreListeners === 'function') setupMaterialFirestoreListeners();
-      if (typeof setupLunchFirestoreListeners === 'function') setupLunchFirestoreListeners();
       if (typeof setupEquipmentFirestoreListeners === 'function') setupEquipmentFirestoreListeners();
     } catch (err) {
       console.error('Firebase init error:', err);
@@ -2326,7 +2122,6 @@
     else if (id === 'tab-overtime') renderOvertimeTab();
     else if (id === 'tab-stats') renderStats();
     else if (id === 'tab-material') { if (typeof renderMaterialTab === 'function') renderMaterialTab(); }
-    else if (id === 'tab-lunch') { if (typeof renderLunchTab === 'function') renderLunchTab(); }
     else if (id === 'tab-equipment') { if (typeof renderEquipmentTab === 'function') renderEquipmentTab(); }
   }
 
@@ -3355,8 +3150,6 @@
       renderStats();
     } else if (tabId === 'material') {
       if (typeof renderMaterialTab === 'function') renderMaterialTab();
-    } else if (tabId === 'lunch') {
-      if (typeof renderLunchTab === 'function') renderLunchTab();
     } else if (tabId === 'equipment') {
       if (typeof goTodayEquipmentWeek === 'function') goTodayEquipmentWeek();
       else if (typeof renderEquipmentTab === 'function') renderEquipmentTab();
@@ -7225,53 +7018,7 @@
   enableHorizontalWheelScroll('leave-member-summary-cards');
   enableHorizontalWheelScroll('ot-member-summary-cards');
   if (typeof initMaterialsModule === 'function') initMaterialsModule();
-  if (typeof initLunchModule === 'function') initLunchModule();
   if (typeof initEquipmentModule === 'function') initEquipmentModule();
-
-// 카카오톡 단톡방 공유용 텍스트 복사 (사용자 지정 양식 최신 보장)
-function copyLunchOrderText() {
-  const orders = (typeof lunchDailyState !== 'undefined' && lunchDailyState.orders) ? lunchDailyState.orders : [];
-  if (orders.length === 0) {
-    alert('복사할 주문 내역이 없습니다.');
-    return;
-  }
-
-  const todayStr = (lunchDailyState && lunchDailyState.date) || (typeof getTodayDateStr === 'function' ? getTodayDateStr() : new Date().toISOString().slice(0, 10));
-  const eatingCount = (lunchDailyState && lunchDailyState.eatingCount !== undefined && lunchDailyState.eatingCount !== null) 
-    ? lunchDailyState.eatingCount 
-    : (typeof getTodayWorkingCount === 'function' ? getTodayWorkingCount() : 5);
-  const perBudget = (lunchDailyState && lunchDailyState.perPersonBudget) || 11000;
-  const totalBudget = eatingCount * perBudget;
-  const totalOrderPrice = orders.reduce((sum, ord) => sum + (ord.price * (ord.quantity || 1)), 0);
-  const diff = totalOrderPrice - totalBudget;
-  const overAmount = diff > 0 ? diff : 0;
-
-  // 전체 메뉴별 주문 수량 취합
-  const menuMap = {};
-  orders.forEach(o => {
-    menuMap[o.menuName] = (menuMap[o.menuName] || 0) + (o.quantity || 1);
-  });
-
-  let txt = '[서울비디치과 점심주문]\n';
-  txt += todayStr + ' , 식사인원 총 ' + eatingCount + '명\n';
-  txt += '총주문액 : ' + totalOrderPrice.toLocaleString() + '원 초과금액' + overAmount.toLocaleString() + '원\n';
-  txt += '--주문취합--\n';
-  for (const [mName, qty] of Object.entries(menuMap)) {
-    txt += mName + ' * ' + qty + '개\n';
-  }
-  txt += '---------------\n';
-  txt += '감사합니다.';
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(txt).then(() => {
-      alert('✅ 주문서 텍스트가 클립보드에 복사되었습니다!\n단톡방 등에 붙여넣어 전송하세요.\n\n[복사된 내용]\n' + txt);
-    }).catch(() => {
-      prompt('아래 텍스트를 복사하세요:', txt);
-    });
-  } else {
-    prompt('아래 텍스트를 복사하세요:', txt);
-  }
-}
 
 </script>
 </body>
