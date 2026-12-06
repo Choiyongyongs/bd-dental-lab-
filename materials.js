@@ -1117,10 +1117,11 @@ function openMaterialCaptureModal() {
     return;
   }
 
-  // 기본 수신처: 필터링된 카테고리 또는 더메이트 귀하
-  const defaultRecipient = (materialSupplierFilter !== 'ALL')
-    ? `${materialSupplierFilter} 귀하`
-    : '더메이트 귀하';
+  // 선택된 품목들의 카테고리가 1종류면 해당 카테고리 이름 표시, 여러 종류면 빈칸으로 설정
+  const uniqueCategories = Array.from(
+    new Set(checkedOrders.map(o => normalizeMaterialCategory(o.category || o.supplier)).filter(Boolean))
+  );
+  const defaultRecipient = uniqueCategories.length === 1 ? uniqueCategories[0] : '';
   document.getElementById('capture-supplier-input').value = defaultRecipient;
 
   renderCapturePreviewContent();
@@ -1133,7 +1134,8 @@ function closeMaterialCaptureModal() {
 
 function renderCapturePreviewContent() {
   const container = document.getElementById('capture-preview-area');
-  const supplierTitle = document.getElementById('capture-supplier-input').value || '더메이트 귀하';
+  const supplierInputEl = document.getElementById('capture-supplier-input');
+  const supplierTitle = supplierInputEl ? supplierInputEl.value.trim() : '';
   const checkedOrders = materialOrders.filter(o => o.checked);
   const urgentCount = checkedOrders.filter(o => o.urgency === 'urgent').length;
 
@@ -1157,14 +1159,18 @@ function renderCapturePreviewContent() {
     `;
   }).join('');
 
+  const recipientHtml = supplierTitle
+    ? `<div style="font-size: 14px; font-weight: 700; color: #334155; margin-top: 4px;">
+          수신: <span style="color: #1e40af; text-decoration: underline;">${escapeHtml(supplierTitle)}</span>
+        </div>`
+    : '';
+
   container.innerHTML = `
     <div class="capture-header">
       <div>
         <div style="font-size: 13px; font-weight: 800; color: #2563eb; letter-spacing: 0.5px; margin-bottom: 2px;">서울비디치과기공실</div>
         <h2 class="capture-title">치과기공소 재료 발주서</h2>
-        <div style="font-size: 14px; font-weight: 700; color: #334155; margin-top: 4px;">
-          수신: <span style="color: #1e40af; text-decoration: underline;">${escapeHtml(supplierTitle)}</span>
-        </div>
+        ${recipientHtml}
       </div>
       <div class="capture-meta">
         <div><strong>발주일자:</strong> ${dateStr}</div>
@@ -1195,37 +1201,6 @@ function renderCapturePreviewContent() {
   `;
 }
 
-// 캡쳐 이미지 다운로드 (PNG)
-async function downloadCaptureImage() {
-  const target = document.getElementById('capture-preview-area');
-  if (!target || typeof html2canvas === 'undefined') {
-    alert('이미지 캡쳐 모듈을 불러오는 중입니다. 잠시 후 다시 시도해주세요.');
-    return;
-  }
-
-  const btn = document.getElementById('btn-download-capture');
-  if (btn) btn.innerText = '⏳ 이미지 생성 중...';
-
-  try {
-    const canvas = await html2canvas(target, {
-      scale: 2,
-      useCORS: true,
-      backgroundColor: '#ffffff'
-    });
-    const link = document.createElement('a');
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    link.download = `BD_재료발주서_${dateStr}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-  } catch (err) {
-    console.error('html2canvas error:', err);
-    alert('이미지 생성 중 오류가 발생했습니다: ' + err.message);
-  } finally {
-    if (btn) btn.innerText = '📷 이미지로 저장 (PNG)';
-  }
-}
-
 // 클립보드에 이미지 복사 (카톡 등에 바로 Ctrl+V 가능)
 async function copyCaptureImageToClipboard() {
   const target = document.getElementById('capture-preview-area');
@@ -1251,11 +1226,11 @@ async function copyCaptureImageToClipboard() {
           ]);
           alert('✅ 발주서 이미지가 클립보드에 복사되었습니다!\n카카오톡 대화창이나 메시지 입력창에 Ctrl+V (붙여넣기) 하세요.');
         } else {
-          alert('이 브라우저는 클립보드 이미지 복사를 지원하지 않습니다.\n[이미지로 저장] 버튼을 이용해주세요.');
+          alert('이 브라우저는 클립보드 이미지 복사를 지원하지 않습니다.\n[텍스트 복사] 버튼을 이용해주세요.');
         }
       } catch (clipErr) {
         console.warn('Clipboard write error:', clipErr);
-        alert('클립보드 접근이 차단되었거나 지원되지 않습니다.\n[이미지로 저장] 버튼을 클릭해 다운로드해주세요.');
+        alert('클립보드 접근이 차단되었거나 지원되지 않습니다.\n[텍스트 복사] 버튼을 이용해주세요.');
       }
     }, 'image/png');
   } catch (err) {
@@ -1271,12 +1246,15 @@ function copyMaterialOrderText() {
   const checkedOrders = materialOrders.filter(o => o.checked);
   if (checkedOrders.length === 0) return;
 
-  const supplier = document.getElementById('capture-supplier-input').value || '더메이트 귀하';
+  const supplierInputEl = document.getElementById('capture-supplier-input');
+  const supplier = supplierInputEl ? supplierInputEl.value.trim() : '';
   const now = new Date();
   const dateStr = `${now.getFullYear()}.${now.getMonth() + 1}.${now.getDate()}`;
 
   let txt = `[서울비디치과기공실 재료 발주서]\n`;
-  txt += `수신: ${supplier}\n`;
+  if (supplier) {
+    txt += `수신: ${supplier}\n`;
+  }
   txt += `일자: ${dateStr}\n`;
   txt += `------------------------------------\n`;
 
@@ -1318,13 +1296,14 @@ function saveCurrentMaterialOrderToCheckList() {
     return;
   }
 
-  let targetItems = materialOrders;
+  // 체크박스로 선택된 항목만 입고 확인 체크로 전달
+  let targetItems = materialOrders.filter(o => o.checked);
   if (materialSupplierFilter !== 'ALL') {
-    targetItems = materialOrders.filter(o => normalizeMaterialCategory(o.category || o.supplier) === materialSupplierFilter);
+    targetItems = targetItems.filter(o => normalizeMaterialCategory(o.category || o.supplier) === materialSupplierFilter);
   }
 
   if (targetItems.length === 0) {
-    alert('저장할 발주 품목이 없습니다.');
+    alert('입고 확인 체크로 넘길 재료를 먼저 체크박스로 선택해주세요!');
     return;
   }
 
@@ -1418,7 +1397,7 @@ function renderMaterialSavedHistory() {
   if (list.length === 0) {
     container.innerHTML = `
       <div style="text-align: center; padding: 24px 10px; color: #94a3b8; font-size: 13px;">
-        💾 상단의 <strong>[목록 저장]</strong> 버튼을 누르면 현재 발주 목록이 이곳에 저장되어 입고 여부를 하나씩 체크할 수 있습니다.
+        💾 상단의 <strong>[선택목록저장(입고체크용)]</strong> 버튼을 누르면 선택한 발주 품목이 이곳에 저장되어 입고 여부를 하나씩 체크할 수 있습니다.
       </div>
     `;
     return;

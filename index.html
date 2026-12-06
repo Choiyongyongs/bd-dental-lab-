@@ -987,7 +987,7 @@
   <!-- html2canvas for capturing materials order -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <link rel="stylesheet" href="materials-lunch.css?v=1793187000000">
-  <script src="materials.js?v=1796582000000"></script>
+  <script src="materials.js?v=1796583000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
 </head>
 <body>
@@ -1303,7 +1303,7 @@
         <!-- 이번 주 발주 목록 바로 위 액션 버튼 바 -->
         <div class="order-section-action-bar">
           <button type="button" class="btn-primary" onclick="openMaterialCaptureModal()" style="background: #4f46e5; border-color: #4338ca;">📸 선택 항목 캡쳐 (발주용)</button>
-          <button type="button" class="btn-primary" onclick="saveCurrentMaterialOrderToCheckList()" style="background: #059669; border-color: #047857;">💾 목록 저장 (입고체크)</button>
+          <button type="button" class="btn-primary" onclick="saveCurrentMaterialOrderToCheckList()" style="background: #059669; border-color: #047857;">💾 선택목록저장(입고체크용)</button>
           <button type="button" class="btn-danger" onclick="clearAllMaterialOrders()">🗑️ 주문 초기화</button>
         </div>
 
@@ -1529,14 +1529,11 @@
     <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
       <div style="display: flex; align-items: center; gap: 8px;">
         <label style="font-size: 13px; font-weight: 700; color: #334155;">수신처:</label>
-        <input type="text" id="capture-supplier-input" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; font-weight: 700; width: 170px;" oninput="renderCapturePreviewContent()" />
+        <input type="text" id="capture-supplier-input" placeholder="직접 입력 가능" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; font-weight: 700; width: 170px;" oninput="renderCapturePreviewContent()" />
       </div>
       <div style="display: flex; gap: 6px; flex-wrap: wrap;">
         <button type="button" id="btn-copy-capture-img" class="btn-primary" style="background: #4f46e5; border-color: #4338ca; font-size: 12.5px; padding: 6px 12px;" onclick="copyCaptureImageToClipboard()">
           📋 이미지 복사 (카톡 붙여넣기용)
-        </button>
-        <button type="button" id="btn-download-capture" class="btn-primary" style="background: #2563eb; font-size: 12.5px; padding: 6px 12px;" onclick="downloadCaptureImage()">
-          📷 이미지로 저장 (PNG)
         </button>
         <button type="button" style="font-size: 12.5px; padding: 6px 12px;" onclick="copyMaterialOrderText()">
           💬 텍스트 복사
@@ -1549,7 +1546,7 @@
 
     <div class="modal-footer" style="margin-top: 18px;">
       <span style="font-size: 12px; color: #64748b; margin-right: auto;">
-        * 모바일 기기에서는 [이미지로 저장]을 누르거나 이미지를 길게 터치하여 저장/공유할 수 있습니다.
+        * [이미지 복사] 후 카카오톡·메시지 입력창에 붙여넣기(Ctrl+V)하여 바로 전송할 수 있습니다.
       </span>
       <button type="button" onclick="closeMaterialCaptureModal()">닫기</button>
     </div>
