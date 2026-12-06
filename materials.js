@@ -510,39 +510,81 @@ function renderMaterialOrderList() {
     return;
   }
 
-  tbody.innerHTML = filteredOrders.map(ord => {
-    const isUrgent = ord.urgency === 'urgent';
+  // 카테고리별로 그룹핑 (MATERIAL_CATEGORIES 순서 유지)
+  const groupedMap = new Map();
+  MATERIAL_CATEGORIES.forEach(c => groupedMap.set(c, []));
+  filteredOrders.forEach(ord => {
     const cat = normalizeMaterialCategory(ord.category || ord.supplier);
-    const catStyle = getCategoryBadgeStyle(cat);
-    const urgencyBadge = isUrgent
-      ? `<span class="urgency-badge urgency-urgent" onclick="toggleOrderUrgency('${ord.id}')" title="클릭시 정기 주문으로 변경">🚨 긴급</span>`
-      : `<span class="urgency-badge urgency-regular" onclick="toggleOrderUrgency('${ord.id}')" title="클릭시 긴급 주문으로 변경">📦 정기</span>`;
+    if (!groupedMap.has(cat)) groupedMap.set(cat, []);
+    groupedMap.get(cat).push(ord);
+  });
 
-    return `
-      <tr class="order-two-line-row ${isUrgent ? 'is-urgent' : ''}">
-        <td>
-          <div class="order-row-top">
-            <input type="checkbox" class="custom-checkbox" ${ord.checked ? 'checked' : ''} onchange="toggleOrderCheck('${ord.id}', this.checked)" title="캡쳐 발주서에 포함" />
-            <div class="order-item-title">${escapeHtml(ord.name)}</div>
-          </div>
-          <div class="order-row-bottom">
-            <div class="order-row-meta">
-              ${urgencyBadge}
-              <span class="supplier-chip" style="${catStyle}">${escapeHtml(cat)}</span>
-            </div>
-            <div class="order-row-controls">
-              <div class="qty-controller">
-                <button type="button" class="qty-btn" onclick="changeOrderQty('${ord.id}', -1)" title="1개 감소">-</button>
-                <input type="number" class="qty-input" min="1" value="${ord.quantity}" onclick="this.select()" onfocus="this.select()" oninput="updateOrderQtyDirect('${ord.id}', this.value, true)" onchange="updateOrderQtyDirect('${ord.id}', this.value, false)" title="클릭하여 수량 직접 입력" />
-                <button type="button" class="qty-btn" onclick="changeOrderQty('${ord.id}', 1)" title="1개 증가">+</button>
-              </div>
-              <button type="button" class="btn-danger order-delete-btn" onclick="deleteMaterialOrder('${ord.id}')" title="주문 목록에서 삭제">✕</button>
+  let html = '';
+  groupedMap.forEach((catOrders, cat) => {
+    if (!catOrders || catOrders.length === 0) return;
+    const catStyle = getCategoryBadgeStyle(cat);
+    const catUrgentCnt = catOrders.filter(o => o.urgency === 'urgent').length;
+    const allCatChecked = catOrders.every(o => o.checked);
+
+    html += `
+      <tr class="order-category-group-row">
+        <td style="background: #f8fafc; padding: 7px 12px !important; border-top: 1.5px solid #cbd5e1; border-bottom: 1px solid #e2e8f0;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="checkbox" class="custom-checkbox" ${allCatChecked ? 'checked' : ''} onchange="toggleCategoryMaterialOrders('${escapeHtml(cat)}', this.checked)" title="${escapeHtml(cat)} 전체 선택/해제" />
+              <span class="supplier-chip" style="${catStyle} font-size: 12px; font-weight: 800; padding: 3px 9px;">${escapeHtml(cat)}</span>
+              <span style="font-size: 12px; font-weight: 700; color: #475569;">${catOrders.length}건</span>
+              ${catUrgentCnt > 0 ? `<span style="font-size: 11px; font-weight: 800; color: #dc2626;">(긴급 ${catUrgentCnt})</span>` : ''}
             </div>
           </div>
         </td>
       </tr>
     `;
-  }).join('');
+
+    html += catOrders.map(ord => {
+      const isUrgent = ord.urgency === 'urgent';
+      const urgencyBadge = isUrgent
+        ? `<span class="urgency-badge urgency-urgent" onclick="toggleOrderUrgency('${ord.id}')" title="클릭시 정기 주문으로 변경">🚨 긴급</span>`
+        : `<span class="urgency-badge urgency-regular" onclick="toggleOrderUrgency('${ord.id}')" title="클릭시 긴급 주문으로 변경">📦 정기</span>`;
+
+      return `
+        <tr class="order-two-line-row ${isUrgent ? 'is-urgent' : ''}">
+          <td style="padding-left: 18px !important;">
+            <div class="order-row-top">
+              <input type="checkbox" class="custom-checkbox" ${ord.checked ? 'checked' : ''} onchange="toggleOrderCheck('${ord.id}', this.checked)" title="캡쳐 발주서에 포함" />
+              <div class="order-item-title">${escapeHtml(ord.name)}</div>
+            </div>
+            <div class="order-row-bottom">
+              <div class="order-row-meta">
+                ${urgencyBadge}
+                <span class="supplier-chip" style="${catStyle}">${escapeHtml(cat)}</span>
+              </div>
+              <div class="order-row-controls">
+                <div class="qty-controller">
+                  <button type="button" class="qty-btn" onclick="changeOrderQty('${ord.id}', -1)" title="1개 감소">-</button>
+                  <input type="number" class="qty-input" min="1" value="${ord.quantity}" onclick="this.select()" onfocus="this.select()" oninput="updateOrderQtyDirect('${ord.id}', this.value, true)" onchange="updateOrderQtyDirect('${ord.id}', this.value, false)" title="클릭하여 수량 직접 입력" />
+                  <button type="button" class="qty-btn" onclick="changeOrderQty('${ord.id}', 1)" title="1개 증가">+</button>
+                </div>
+                <button type="button" class="btn-danger order-delete-btn" onclick="deleteMaterialOrder('${ord.id}')" title="주문 목록에서 삭제">✕</button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  });
+
+  tbody.innerHTML = html;
+}
+
+function toggleCategoryMaterialOrders(cat, isChecked) {
+  (materialOrders || []).forEach(o => {
+    if (normalizeMaterialCategory(o.category || o.supplier) === cat) {
+      o.checked = !!isChecked;
+    }
+  });
+  saveStoredMaterialsOrders();
+  renderMaterialOrderList();
 }
 
 // 자주 주문하는 재료 목록 (3칸 그리드, 주문 통계순 정렬) 렌더링
@@ -1394,40 +1436,63 @@ function renderMaterialSavedHistory() {
       ? `<span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🎉 전체 입고완료 (${receivedCnt}/${totalCnt})</span>`
       : `<span style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">📦 입고 확인중 (${receivedCnt}/${totalCnt})</span>`;
 
-    const rowsHtml = items.map((it, idx) => {
-      const isRec = !!it.received;
+    // 날짜 안에서 카테고리별로 그룹핑 (원본 인덱스 보존)
+    const batchGrouped = new Map();
+    MATERIAL_CATEGORIES.forEach(c => batchGrouped.set(c, []));
+    items.forEach((it, origIdx) => {
       const cat = normalizeMaterialCategory(it.category || it.supplier);
+      if (!batchGrouped.has(cat)) batchGrouped.set(cat, []);
+      batchGrouped.get(cat).push({ it, origIdx });
+    });
+
+    let rowsHtml = '';
+    batchGrouped.forEach((entries, cat) => {
+      if (!entries || entries.length === 0) return;
       const catStyle = getCategoryBadgeStyle(cat);
-      const urgBadge = it.urgency === 'urgent'
-        ? `<span class="urgency-badge urgency-urgent" style="cursor: default;">🚨 긴급</span>`
-        : `<span class="urgency-badge urgency-regular" style="cursor: default;">📦 정기</span>`;
+      const catRecCnt = entries.filter(e => e.it.received).length;
 
-      const deleteReceivedBtn = isRec
-        ? `<button type="button" class="btn-danger order-delete-btn" onclick="event.stopPropagation(); deleteReceivedSavedMaterialItem('${batch.id}', ${idx})" title="입고완료된 이 재료 삭제">✕</button>`
-        : '';
-
-      return `
-        <div class="saved-check-row ${isRec ? 'is-received' : ''}" onclick="toggleSavedMaterialItemCheck('${batch.id}', ${idx})" style="cursor: pointer;">
-          <div class="order-row-top">
-            <input type="checkbox" class="custom-checkbox" ${isRec ? 'checked' : ''} onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${idx})" />
-            <div class="order-item-title">${escapeHtml(it.name)}</div>
-          </div>
-          <div class="order-row-bottom">
-            <div class="order-row-meta">
-              ${urgBadge}
-              <span class="supplier-chip" style="${catStyle}">${escapeHtml(cat)}</span>
-            </div>
-            <div class="order-row-controls">
-              <span style="font-size: 13px; font-weight: 800; color: #1e3a8a;">수량 ${it.quantity}</span>
-              <button type="button" class="receive-status-btn ${isRec ? 'done' : 'pending'}" onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${idx})">
-                ${isRec ? '✅ 입고완료' : '⬜ 입고대기'}
-              </button>
-              ${deleteReceivedBtn}
-            </div>
+      rowsHtml += `
+        <div style="background: #f8fafc; padding: 6px 12px; border-bottom: 1px solid #e2e8f0; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span class="supplier-chip" style="${catStyle} font-size: 11.5px; font-weight: 800; padding: 2px 8px;">${escapeHtml(cat)}</span>
+            <span style="font-size: 11.5px; font-weight: 700; color: #64748b;">(${catRecCnt}/${entries.length} 입고)</span>
           </div>
         </div>
       `;
-    }).join('');
+
+      rowsHtml += entries.map(({ it, origIdx }) => {
+        const isRec = !!it.received;
+        const urgBadge = it.urgency === 'urgent'
+          ? `<span class="urgency-badge urgency-urgent" style="cursor: default;">🚨 긴급</span>`
+          : `<span class="urgency-badge urgency-regular" style="cursor: default;">📦 정기</span>`;
+
+        const deleteReceivedBtn = isRec
+          ? `<button type="button" class="btn-danger order-delete-btn" onclick="event.stopPropagation(); deleteReceivedSavedMaterialItem('${batch.id}', ${origIdx})" title="입고완료된 이 재료 삭제">✕</button>`
+          : '';
+
+        return `
+          <div class="saved-check-row ${isRec ? 'is-received' : ''}" onclick="toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})" style="cursor: pointer; padding-left: 18px;">
+            <div class="order-row-top">
+              <input type="checkbox" class="custom-checkbox" ${isRec ? 'checked' : ''} onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})" />
+              <div class="order-item-title">${escapeHtml(it.name)}</div>
+            </div>
+            <div class="order-row-bottom">
+              <div class="order-row-meta">
+                ${urgBadge}
+                <span class="supplier-chip" style="${catStyle}">${escapeHtml(cat)}</span>
+              </div>
+              <div class="order-row-controls">
+                <span style="font-size: 13px; font-weight: 800; color: #1e3a8a;">수량 ${it.quantity}</span>
+                <button type="button" class="receive-status-btn ${isRec ? 'done' : 'pending'}" onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})">
+                  ${isRec ? '✅ 입고완료' : '⬜ 입고대기'}
+                </button>
+                ${deleteReceivedBtn}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    });
 
     const deleteReceivedBatchBtn = receivedCnt > 0
       ? `<button type="button" class="btn-danger" style="padding: 4px 8px; font-size: 11.5px;" onclick="event.stopPropagation(); deleteAllReceivedItemsInBatch('${batch.id}')" title="이 날짜에서 입고완료 체크된 재료만 삭제">입고완료 삭제(${receivedCnt})</button>`
