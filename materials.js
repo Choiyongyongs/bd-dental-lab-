@@ -476,18 +476,10 @@ function renderMaterialTab() {
 // 발주 대기 목록 렌더링
 function renderMaterialOrderList() {
   const tbody = document.getElementById('material-order-tbody');
-  const countBadge = document.getElementById('mat-total-count-badge');
-  const urgentCountBadge = document.getElementById('mat-urgent-count-badge');
   const checkedCountBadge = document.getElementById('mat-checked-count-badge');
   if (!tbody) return;
 
-  const totalCount = materialOrders.length;
-  const urgentCount = materialOrders.filter(o => o.urgency === 'urgent').length;
-  const regularCount = totalCount - urgentCount;
   const checkedOrders = materialOrders.filter(o => o.checked);
-
-  if (countBadge) countBadge.innerText = `총 ${totalCount}건 (정기 ${regularCount}건)`;
-  if (urgentCountBadge) urgentCountBadge.innerText = `긴급 ${urgentCount}건`;
   if (checkedCountBadge) checkedCountBadge.innerText = `캡쳐선택: ${checkedOrders.length}건`;
 
   // 카테고리 필터 적용
@@ -528,13 +520,13 @@ function renderMaterialOrderList() {
 
     html += `
       <tr class="order-category-group-row">
-        <td style="background: #f8fafc; padding: 7px 12px !important; border-top: 1.5px solid #cbd5e1; border-bottom: 1px solid #e2e8f0;">
+        <td>
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <input type="checkbox" class="custom-checkbox" ${allCatChecked ? 'checked' : ''} onchange="toggleCategoryMaterialOrders('${escapeHtml(cat)}', this.checked)" title="${escapeHtml(cat)} 전체 선택/해제" />
-              <span class="supplier-chip" style="${catStyle} font-size: 12px; font-weight: 800; padding: 3px 9px;">${escapeHtml(cat)}</span>
-              <span style="font-size: 12px; font-weight: 700; color: #475569;">${catOrders.length}건</span>
-              ${catUrgentCnt > 0 ? `<span style="font-size: 11px; font-weight: 800; color: #dc2626;">(긴급 ${catUrgentCnt})</span>` : ''}
+              <input type="checkbox" class="custom-checkbox" style="accent-color: #38bdf8;" ${allCatChecked ? 'checked' : ''} onchange="toggleCategoryMaterialOrders('${escapeHtml(cat)}', this.checked)" title="${escapeHtml(cat)} 전체 선택/해제" />
+              <span class="supplier-chip" style="${catStyle} font-size: 12px; font-weight: 800; padding: 3px 10px;">${escapeHtml(cat)}</span>
+              <span style="font-size: 12.5px; font-weight: 800; color: #f8fafc;">${catOrders.length}건</span>
+              ${catUrgentCnt > 0 ? `<span style="font-size: 11px; font-weight: 800; color: #ffffff; background: #dc2626; padding: 2px 7px; border-radius: 999px;">긴급 ${catUrgentCnt}</span>` : ''}
             </div>
           </div>
         </td>
@@ -1431,10 +1423,10 @@ function renderMaterialSavedHistory() {
       const catRecCnt = entries.filter(e => e.it.received).length;
 
       rowsHtml += `
-        <div style="background: #f8fafc; padding: 6px 12px; border-bottom: 1px solid #e2e8f0; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between;">
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <span class="supplier-chip" style="${catStyle} font-size: 11.5px; font-weight: 800; padding: 2px 8px;">${escapeHtml(cat)}</span>
-            <span style="font-size: 11.5px; font-weight: 700; color: #64748b;">(${catRecCnt}/${entries.length} 입고)</span>
+        <div class="saved-category-group-bar">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="supplier-chip" style="${catStyle} font-size: 11.5px; font-weight: 800; padding: 2px 9px;">${escapeHtml(cat)}</span>
+            <span style="font-size: 12px; font-weight: 700; color: #e2e8f0;">(${catRecCnt}/${entries.length} 입고)</span>
           </div>
         </div>
       `;

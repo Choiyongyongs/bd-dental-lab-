@@ -210,6 +210,27 @@ input[type="number"] {
   color: #ffffff;
 }
 
+/* 발주목록 & 입고체크 카테고리 구분 바 (진한 검은/차콜 톤으로 한눈에 구분) */
+.data-table tr.order-category-group-row td,
+.data-table tr.order-category-group-row:hover td {
+  background-color: #111827 !important;
+  color: #ffffff !important;
+  padding: 8px 12px !important;
+  border-top: 2px solid #030712 !important;
+  border-bottom: 1px solid #374151 !important;
+}
+
+.saved-category-group-bar {
+  background-color: #111827;
+  color: #ffffff;
+  padding: 7px 12px;
+  border-top: 1.5px solid #030712;
+  border-bottom: 1px solid #374151;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 /* 주문서 & 발주목록 2줄(Two-Line) 레이아웃 스타일 (품목명 1줄 전체 + 하단 상세/수량 1줄) */
 .order-two-line-table {
   width: 100%;
