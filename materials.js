@@ -5,7 +5,7 @@
  */
 
 // 지원 카테고리 목록
-const MATERIAL_CATEGORIES = ['더메이트', '쿠팡', '다이소', '기타'];
+const MATERIAL_CATEGORIES = ['더메이트', '신원덴탈', '쿠팡', '다이소', '기타'];
 
 // 초기 고정 마스터 목록은 사용하지 않고 주문 통계 및 등록 기반으로 구성
 const DEFAULT_MATERIAL_MASTER = [];
@@ -34,11 +34,12 @@ function getMaterialFirestoreDb() {
   return window.firebaseDb || (typeof firebaseDb !== 'undefined' ? firebaseDb : null);
 }
 
-// 카테고리 정규화 (기존 카테고리 데이터를 더메이트/쿠팡/다이소/기타로 변환)
+// 카테고리 정규화 (기존 카테고리 데이터를 더메이트/신원덴탈/쿠팡/다이소/기타로 변환)
 function normalizeMaterialCategory(cat) {
   if (!cat) return '더메이트';
   const trimmed = String(cat).trim();
   if (MATERIAL_CATEGORIES.includes(trimmed)) return trimmed;
+  if (trimmed.includes('신원')) return '신원덴탈';
   if (trimmed.includes('쿠팡')) return '쿠팡';
   if (trimmed.includes('다이소')) return '다이소';
   if (
@@ -65,6 +66,8 @@ function getCategoryBadgeStyle(cat) {
   switch (normalized) {
     case '더메이트':
       return 'color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe;';
+    case '신원덴탈':
+      return 'color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0;';
     case '쿠팡':
       return 'color: #e11d48; background: #fff1f2; border: 1px solid #fecdd3;';
     case '다이소':

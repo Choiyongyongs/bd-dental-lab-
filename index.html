@@ -987,7 +987,7 @@
   <!-- html2canvas for capturing materials order -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <link rel="stylesheet" href="materials-lunch.css?v=1793187000000">
-  <script src="materials.js?v=1796579000000"></script>
+  <script src="materials.js?v=1796581000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
 </head>
 <body>
@@ -1288,6 +1288,7 @@
         <div class="filter-chip-bar">
           <button type="button" class="filter-chip active mat-cat-btn" data-cat="ALL" onclick="setMaterialCategoryFilter('ALL')">전체</button>
           <button type="button" class="filter-chip mat-cat-btn" data-cat="더메이트" onclick="setMaterialCategoryFilter('더메이트')">더메이트</button>
+          <button type="button" class="filter-chip mat-cat-btn" data-cat="신원덴탈" onclick="setMaterialCategoryFilter('신원덴탈')">신원덴탈</button>
           <button type="button" class="filter-chip mat-cat-btn" data-cat="쿠팡" onclick="setMaterialCategoryFilter('쿠팡')">쿠팡</button>
           <button type="button" class="filter-chip mat-cat-btn" data-cat="다이소" onclick="setMaterialCategoryFilter('다이소')">다이소</button>
           <button type="button" class="filter-chip mat-cat-btn" data-cat="기타" onclick="setMaterialCategoryFilter('기타')">기타</button>
@@ -1444,6 +1445,7 @@
           <label>카테고리</label>
           <select id="modal-new-mat-cat" style="width: 100%;">
             <option value="더메이트" selected>더메이트</option>
+            <option value="신원덴탈">신원덴탈</option>
             <option value="쿠팡">쿠팡</option>
             <option value="다이소">다이소</option>
             <option value="기타">기타</option>
@@ -1493,6 +1495,7 @@
           <label>카테고리</label>
           <select id="modal-edit-mat-cat" style="width: 100%;">
             <option value="더메이트">더메이트</option>
+            <option value="신원덴탈">신원덴탈</option>
             <option value="쿠팡">쿠팡</option>
             <option value="다이소">다이소</option>
             <option value="기타">기타</option>
