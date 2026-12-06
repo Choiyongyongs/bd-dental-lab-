@@ -12,11 +12,7 @@
   <title>서울비디치과기공실</title>
   <!-- Supabase JS SDK v2 (단일 통합 클라우드 DB) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-db.js?v=1796579000000"></script>
-  <!-- 기존 Firebase 데이터 이관용 SDK (이관 완료 후 제거 가능) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js"></script>
+  <script src="supabase-db.js?v=1796580000000"></script>
   <style>
     :root {
       --primary: #2563eb;
@@ -54,6 +50,48 @@
     html { overflow-y: scroll; } /* 스크롤바 생성/제거로 인한 달력 가로폭 흔들림 및 크기 변화 방지 */
     body { padding: 20px; background-color: var(--bg); color: var(--text-main); margin: 0; min-height: 100vh; }
     .container { max-width: 1380px; margin: 0 auto; background: var(--card-bg); padding: 28px; border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08); }
+
+    /* 컨펌 탭 전용 풀화면 모드 */
+    body.confirm-fullmode {
+      padding: 0 !important;
+      overflow: hidden;
+      height: 100vh;
+      height: 100dvh;
+    }
+    body.confirm-fullmode .container {
+      max-width: 100vw;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      box-shadow: none;
+      display: flex;
+      flex-direction: column;
+    }
+    body.confirm-fullmode .top-nav {
+      padding: 8px 18px;
+      margin-bottom: 0;
+      border-bottom: 1.5px solid #e2e8f0;
+      flex-shrink: 0;
+      background: #ffffff;
+    }
+    body.confirm-fullmode #tab-confirm.active {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+    body.confirm-fullmode #confirm-app-frame {
+      width: 100%;
+      height: 100%;
+      flex: 1;
+      min-height: 0;
+      border: none;
+      display: block;
+    }
 
     /* Top Navigation Tabs */
     .top-nav {
@@ -962,7 +1000,7 @@
       <span class="app-badge">통합 v3.0</span>
     </div>
     <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-      <div id="cloud-status-badge" class="cloud-status disconnected" title="Firebase 데이터베이스 연결 상태">
+      <div id="cloud-status-badge" class="cloud-status disconnected" title="Supabase 데이터베이스 연결 상태">
         <span class="status-dot"></span>
         <span id="cloud-status-text">DB 연결 확인 중...</span>
       </div>
@@ -1199,9 +1237,8 @@
       </div>
     </div>
 
-    <!-- 데이터 관리 (백업/내보내기 및 Firebase → Supabase 이관) -->
+    <!-- 데이터 관리 (백업/내보내기) -->
     <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap;">
-      <button type="button" onclick="window.SupabaseDB && window.SupabaseDB.migrateFromFirebaseToSupabase()" style="background: #eef2ff; border: 1.5px solid #818cf8; color: #3730a3; font-weight: 800;">☁️ Firebase → Supabase 기존 데이터 옮기기</button>
       <button onclick="exportDataToJson()">📥 데이터 백업 (JSON)</button>
       <button onclick="importDataFromJson()">📤 데이터 복원</button>
       <input type="file" id="json-file-input" accept=".json" style="display: none;" onchange="handleFileChosen(event)">
@@ -1366,16 +1403,14 @@
     </div>
   </div>
 
-  <!-- 7. 보철 3D 디자인 컨펌 탭 -->
+  <!-- 7. 보철 3D 디자인 컨펌 탭 (풀화면) -->
   <div id="tab-confirm" class="tab-content">
-    <div style="width: 100%; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; background: #f8fafc; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);">
-      <iframe
-        id="confirm-app-frame"
-        data-src="./confirm/index.html"
-        title="보철 디자인 컨펌 시스템"
-        style="width: 100%; height: calc(100vh - 145px); min-height: 760px; border: none; display: block; background: #f8fafc;"
-      ></iframe>
-    </div>
+    <iframe
+      id="confirm-app-frame"
+      data-src="./confirm/index.html"
+      title="보철 디자인 컨펌 시스템"
+      style="width: 100%; height: 100%; border: none; display: block; background: #f8fafc;"
+    ></iframe>
   </div>
 
 </div>
@@ -3000,6 +3035,9 @@
 
     const target = document.getElementById(`tab-${tabId}`);
     if (target) target.classList.add('active');
+
+    // 컨펌 탭 진입 시 전체 화면(풀화면) 모드 활성화, 다른 탭 이동 시 해제
+    document.body.classList.toggle('confirm-fullmode', tabId === 'confirm');
 
     const today = new Date();
     const curY = today.getFullYear();
