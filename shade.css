@@ -1,0 +1,554 @@
+/* =========================================================================
+   BD Dental Lab - 쉐이드 포토 보정 스튜디오 스타일시트 (shade.css)
+   중성 다크 그레이 배경으로 치아 명도(Value)·색조(Hue) 오인을 최소화
+   ========================================================================= */
+
+.shade-studio-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.shade-file-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 5px 11px;
+  border-radius: 999px;
+}
+
+.shade-studio-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 16px;
+  align-items: start;
+  width: 100%;
+}
+
+@media (max-width: 1080px) {
+  .shade-studio-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 좌측 캔버스 워크스페이스 (중성 회색/다크 스튜디오) */
+.shade-workspace-card {
+  background: #1c1f26;
+  border: 1px solid #2e333d;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  min-width: 0;
+}
+
+/* 상단 툴바 */
+.shade-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #13161b;
+  border-bottom: 1px solid #2a2f3a;
+}
+
+.shade-tool-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.shade-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid #374151;
+  background: #1f242d;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.shade-tool-btn:hover {
+  background: #2c3340;
+  border-color: #64748b;
+  color: #ffffff;
+}
+
+.shade-tool-btn.active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28);
+}
+
+.shade-tool-btn.active-amber {
+  background: #d97706;
+  border-color: #f59e0b;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.28);
+}
+
+.shade-tool-btn.active-emerald {
+  background: #059669;
+  border-color: #10b981;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28);
+}
+
+.shade-tool-btn.active-dark {
+  background: #f8fafc;
+  border-color: #ffffff;
+  color: #0f172a;
+}
+
+.shade-tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 캔버스 뷰포트 */
+.shade-viewport {
+  position: relative;
+  width: 100%;
+  height: 620px;
+  min-height: 420px;
+  max-height: 76vh;
+  background-color: #24272e;
+  background-image:
+    radial-gradient(circle at 50% 50%, #2a2e37 0%, #1e2128 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+@media (max-width: 768px) {
+  .shade-viewport {
+    height: 460px;
+  }
+}
+
+.shade-viewport.drag-over {
+  outline: 3px dashed #38bdf8;
+  outline-offset: -8px;
+  background: #1e293b;
+}
+
+.shade-viewport.mode-wb {
+  cursor: crosshair;
+}
+
+.shade-viewport.mode-patch {
+  cursor: crosshair;
+}
+
+.shade-viewport.mode-pan {
+  cursor: grab;
+}
+
+.shade-viewport.mode-pan.is-panning {
+  cursor: grabbing;
+}
+
+#shade-main-canvas {
+  display: block;
+  max-width: none;
+  max-height: none;
+  image-rendering: auto;
+}
+
+/* 빈 상태 드롭존 */
+.shade-empty-dropzone {
+  position: absolute;
+  inset: 24px;
+  border: 2px dashed #475569;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #cbd5e1;
+  text-align: center;
+  padding: 24px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.shade-empty-dropzone:hover {
+  border-color: #38bdf8;
+  background: rgba(30, 41, 59, 0.55);
+  color: #ffffff;
+}
+
+.shade-empty-icon {
+  font-size: 46px;
+  line-height: 1;
+}
+
+.shade-empty-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.shade-empty-sub {
+  font-size: 13px;
+  color: #94a3b8;
+  line-height: 1.55;
+  max-width: 440px;
+}
+
+/* 로딩 오버레이 */
+.shade-loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.78);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 30;
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.shade-loading-overlay.active {
+  display: flex;
+}
+
+.shade-spinner {
+  width: 38px;
+  height: 38px;
+  border: 4px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #38bdf8;
+  border-radius: 50%;
+  animation: shade-spin 0.8s linear infinite;
+}
+
+@keyframes shade-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 상태 배지 오버레이 (원본 비교 중 / 분할 비교 안내) */
+.shade-status-pill {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 15;
+  background: rgba(15, 23, 42, 0.82);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+  display: none;
+  backdrop-filter: blur(4px);
+}
+
+.shade-status-pill.visible {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 줌 컨트롤 플로팅 바 */
+.shade-zoom-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 8px;
+  padding: 4px 6px;
+  backdrop-filter: blur(4px);
+}
+
+.shade-zoom-bar button {
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.shade-zoom-bar button:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.shade-zoom-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  min-width: 42px;
+  text-align: center;
+}
+
+/* 분할 비교 라벨 */
+.shade-split-badge-left,
+.shade-split-badge-right {
+  position: absolute;
+  top: 12px;
+  z-index: 14;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 6px;
+  pointer-events: none;
+  display: none;
+}
+
+.shade-split-badge-left {
+  left: 12px;
+  border: 1px solid #94a3b8;
+}
+
+.shade-split-badge-right {
+  right: 12px;
+  border: 1px solid #38bdf8;
+  color: #bae6fd;
+}
+
+/* 하단 팁 바 */
+.shade-bottom-hint {
+  padding: 8px 14px;
+  background: #13161b;
+  border-top: 1px solid #2a2f3a;
+  color: #94a3b8;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 우측 컨트롤 패널 */
+.shade-control-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.shade-panel-section {
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 13px;
+}
+
+.shade-panel-section:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.shade-section-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* 그레이카드 WB 박스 */
+.shade-wb-box {
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shade-wb-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #475569;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.shade-wb-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid #94a3b8;
+  display: inline-block;
+  vertical-align: middle;
+  background: #808080;
+}
+
+/* 슬라이더 행 */
+.shade-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.shade-slider-row:last-child {
+  margin-bottom: 0;
+}
+
+.shade-slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.shade-slider-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e40af;
+  background: #eff6ff;
+  padding: 1px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.shade-slider-val:hover {
+  background: #dbeafe;
+}
+
+.shade-range {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: #cbd5e1;
+  outline: none;
+  cursor: pointer;
+}
+
+.shade-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.shade-range.temp-gradient {
+  background: linear-gradient(90deg, #3b82f6 0%, #e2e8f0 50%, #f59e0b 100%);
+}
+
+.shade-range.tint-gradient {
+  background: linear-gradient(90deg, #22c55e 0%, #e2e8f0 50%, #d946ef 100%);
+}
+
+.shade-range.sat-gradient {
+  background: linear-gradient(90deg, #64748b 0%, #cbd5e1 50%, #ef4444 100%);
+}
+
+/* 조각 비교 컨트롤 박스 */
+.shade-patch-box {
+  background: #f0fdf4;
+  border: 1.5px solid #86efac;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 내보내기 버튼 영역 */
+.shade-export-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shade-export-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.shade-export-btn.primary-jpg {
+  background: #2563eb;
+  color: #ffffff;
+  border: 1px solid #1d4ed8;
+}
+
+.shade-export-btn.primary-jpg:hover {
+  background: #1d4ed8;
+}
+
+.shade-export-btn.original-png {
+  background: #0f172a;
+  color: #ffffff;
+  border: 1px solid #020617;
+}
+
+.shade-export-btn.original-png:hover {
+  background: #1e293b;
+}
+
+.shade-export-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

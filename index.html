@@ -986,9 +986,13 @@
   </style>
   <!-- html2canvas for capturing materials order -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <link rel="stylesheet" href="materials-lunch.css?v=1793187000000">
-  <script src="materials.js?v=1796583000000"></script>
+  <!-- UTIF.js for Nikon NEF/TIFF RAW fallback decoding -->
+  <script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
+  <link rel="stylesheet" href="materials-lunch.css?v=1796584000000">
+  <link rel="stylesheet" href="shade.css?v=1796590000000">
+  <script src="materials.js?v=1796584000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
+  <script src="shade.js?v=1796590000000"></script>
 </head>
 <body>
 <div class="container">
@@ -1011,6 +1015,7 @@
         <button class="tab-btn" onclick="switchTab('stats')"><span class="tab-icon">📊</span><span class="tab-text">통계</span></button>
         <button class="tab-btn" onclick="switchTab('material')"><span class="tab-icon">📦</span><span class="tab-text">재료</span></button>
         <button class="tab-btn" onclick="switchTab('equipment')"><span class="tab-icon">⚙️</span><span class="tab-text">장비</span></button>
+        <button class="tab-btn" onclick="switchTab('shade')"><span class="tab-icon">🎨</span><span class="tab-text">보정</span></button>
         <button class="tab-btn" onclick="switchTab('confirm')"><span class="tab-icon">🦷</span><span class="tab-text">컨펌</span></button>
       </div>
     </div>
@@ -1410,6 +1415,209 @@
       title="보철 디자인 컨펌 시스템"
       style="width: 100%; height: 100%; border: none; display: block; background: #f8fafc;"
     ></iframe>
+  </div>
+
+  <!-- 8. 쉐이드 포토 보정 탭 -->
+  <div id="tab-shade" class="tab-content">
+    <div class="shade-studio-header">
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <div class="title" style="margin: 0;">🎨 쉐이드 포토 보정</div>
+        <div id="shade-file-meta" class="shade-file-meta" style="display: none;"></div>
+      </div>
+      <div class="controls">
+        <input type="file" id="shade-file-input" accept=".nef,.NEF,.cr2,.arw,.dng,.tif,.tiff,.jpg,.jpeg,.png,.webp,image/*" style="display: none;" />
+        <button type="button" class="btn-primary" onclick="triggerShadeFileUpload()" style="background: #2563eb; border-color: #1d4ed8; font-weight: 800;">
+          📂 사진 열기 (NEF / JPG)
+        </button>
+        <button type="button" id="btn-shade-save-preset" onclick="saveShadeCalibrationPreset()" disabled title="현재 그레이카드 WB·노출·색온도 값을 기억해 다음 사진에 1클릭 적용">
+          📋 보정값 기억
+        </button>
+        <button type="button" id="btn-shade-apply-preset" onclick="applyShadeCalibrationPreset()" disabled title="기억해 둔 보정값을 현재 사진에 적용">
+          ✨ 기억값 적용
+        </button>
+        <button type="button" class="btn-danger" onclick="resetShadeAdjustments(true)">↺ 전체 초기화</button>
+      </div>
+    </div>
+
+    <div class="shade-studio-layout">
+      <!-- 좌측: 사진 캔버스 & 툴바 -->
+      <div class="shade-workspace-card">
+        <div class="shade-toolbar">
+          <div class="shade-tool-group">
+            <button type="button" id="btn-shade-tool-wb" class="shade-tool-btn active-amber" onclick="setShadeToolMode('wb')" title="사진 속 2th 그레이카드를 클릭해 화이트밸런스 자동 보정">
+              🎯 2th 그레이카드 WB
+            </button>
+            <button type="button" id="btn-shade-tool-patch" class="shade-tool-btn" onclick="setShadeToolMode('patch')" title="치아 부위를 드래그해 복사한 뒤 쉐이드 가이드 위로 이동해 비교">
+              ✂️ 조각 복사·비교
+            </button>
+            <button type="button" id="btn-shade-tool-pan" class="shade-tool-btn" onclick="setShadeToolMode('pan')" title="확대된 사진을 드래그하여 이동">
+              ✋ 화면 이동
+            </button>
+          </div>
+          <div class="shade-tool-group">
+            <button type="button" id="btn-shade-toggle-bw" class="shade-tool-btn" onclick="toggleShadeBW()" title="3D Master 명도(Value) 비교용 흑백 전환">
+              ⬛ 흑백(명도)
+            </button>
+            <button type="button" id="btn-shade-toggle-split" class="shade-tool-btn" onclick="toggleShadeSplitCompare()" disabled title="좌측 원본 / 우측 보정본 좌우 분할 비교">
+              ◫ 분할 비교
+            </button>
+            <button type="button" id="btn-shade-hold-orig" class="shade-tool-btn" disabled
+                    onpointerdown="setHoldingOriginal(true)"
+                    onpointerup="setHoldingOriginal(false)"
+                    onpointerleave="setHoldingOriginal(false)"
+                    onpointercancel="setHoldingOriginal(false)"
+                    title="누르고 있는 동안 원본 표시 (단축키: Space)">
+              👁️ 원본 비교 (꾹)
+            </button>
+          </div>
+        </div>
+
+        <div id="shade-viewport" class="shade-viewport mode-wb">
+          <canvas id="shade-main-canvas"></canvas>
+
+          <div id="shade-empty-dropzone" class="shade-empty-dropzone" onclick="triggerShadeFileUpload()">
+            <div class="shade-empty-icon">📷</div>
+            <div class="shade-empty-title">니콘 원본(.NEF) 또는 JPG 사진을 여기에 끌어다 놓거나 클릭하세요</div>
+            <div class="shade-empty-sub">
+              니콘 Z50 원본(.NEF) · JPG · PNG 지원 (브라우저 내부 처리 · 외부 서버 전송 없음)<br>
+              사진을 연 뒤 <strong>2th 그레이카드</strong>를 클릭하면 화이트밸런스가 즉시 보정됩니다.
+            </div>
+          </div>
+
+          <div id="shade-status-pill" class="shade-status-pill"></div>
+          <div id="shade-split-left" class="shade-split-badge-left">원본</div>
+          <div id="shade-split-right" class="shade-split-badge-right">보정본</div>
+
+          <div class="shade-zoom-bar">
+            <button type="button" onclick="setShadeZoom(Math.max(0.5, (parseFloat(document.getElementById('shade-zoom-label').innerText)/100 || 1) / 1.25))" title="축소">－</button>
+            <span id="shade-zoom-label" class="shade-zoom-label">100%</span>
+            <button type="button" onclick="setShadeZoom(Math.min(8, (parseFloat(document.getElementById('shade-zoom-label').innerText)/100 || 1) * 1.25))" title="확대">＋</button>
+            <button type="button" onclick="fitImageToViewport()" title="화면에 맞춤">맞춤</button>
+          </div>
+
+          <div id="shade-loading-overlay" class="shade-loading-overlay">
+            <div class="shade-spinner"></div>
+            <div id="shade-loading-text">사진을 처리하는 중...</div>
+          </div>
+        </div>
+
+        <div class="shade-bottom-hint">
+          <span>💡 <strong>팁</strong>: 마우스 휠로 확대/축소 · <strong>Space</strong> 꾹 누르면 원본 비교 · <strong>조각 복사</strong> 후 드래그하여 3D Master 탭에 직접 대보세요.</span>
+          <span style="color: #64748b;">Nikon Z50 · 2th Gray Card · 3D Master</span>
+        </div>
+      </div>
+
+      <!-- 우측: 정밀 보정 컨트롤 패널 -->
+      <div class="shade-control-panel">
+        <!-- 1. 2th 그레이카드 WB -->
+        <div class="shade-panel-section">
+          <div class="shade-section-title">
+            <span>🎯 2th 그레이카드 WB</span>
+            <button type="button" onclick="resetShadeWB()" style="padding: 2px 7px; font-size: 11px;">WB 초기화</button>
+          </div>
+          <div class="shade-wb-box">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <label for="shade-wb-mode-select" style="font-size: 11.5px; font-weight: 700; color: #475569;">그레이카드 클릭 시 보정 방식</label>
+              <select id="shade-wb-mode-select" onchange="setShadeWbMode(this.value)" style="padding: 6px 8px; border-radius: 7px; border: 1px solid #cbd5e1; font-size: 12px; font-weight: 700; background: #ffffff;">
+                <option value="wb_only" selected>화이트밸런스만 맞춤 (노출 유지)</option>
+                <option value="gray18">WB + 18% 표준 그레이(L*50) 노출 맞춤</option>
+                <option value="gray79">WB + 밝은 그레이(L*79) 노출 맞춤</option>
+              </select>
+            </div>
+            <div class="shade-wb-readout">
+              <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 700;">
+                <span id="shade-wb-swatch" class="shade-wb-swatch"></span>
+                샘플 기준
+              </span>
+              <span id="shade-wb-gains-text" style="font-family: ui-monospace, monospace; font-weight: 700; color: #0f172a;">미적용 (그레이카드 클릭)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 노출 / 색온도 / 틴트 / 채도 슬라이더 -->
+        <div class="shade-panel-section">
+          <div class="shade-section-title">
+            <span>🎚️ 정밀 색·노출 보정</span>
+            <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">숫자 클릭 시 리셋</span>
+          </div>
+
+          <div class="shade-slider-row">
+            <div class="shade-slider-header">
+              <span>☀️ 노출 (Exposure)</span>
+              <span id="shade-exposure-val" class="shade-slider-val" onclick="updateShadeParam('exposureEV', 0)" title="클릭 시 0.00 EV로 초기화">+0.00 EV</span>
+            </div>
+            <input type="range" id="shade-exposure-slider" class="shade-range" min="-2.5" max="2.5" step="0.05" value="0" oninput="updateShadeParam('exposureEV', this.value)" />
+          </div>
+
+          <div class="shade-slider-row">
+            <div class="shade-slider-header">
+              <span>🌡️ 색온도 (Temp)</span>
+              <span id="shade-temp-val" class="shade-slider-val" onclick="updateShadeParam('tempKelvin', 5500)" title="클릭 시 5500K로 초기화">5500K</span>
+            </div>
+            <input type="range" id="shade-temp-slider" class="shade-range temp-gradient" min="3000" max="8500" step="50" value="5500" oninput="updateShadeParam('tempKelvin', this.value)" />
+          </div>
+
+          <div class="shade-slider-row">
+            <div class="shade-slider-header">
+              <span>🧪 틴트 (초록 ↔ 마젠타)</span>
+              <span id="shade-tint-val" class="shade-slider-val" onclick="updateShadeParam('tint', 0)" title="클릭 시 0으로 초기화">0</span>
+            </div>
+            <input type="range" id="shade-tint-slider" class="shade-range tint-gradient" min="-50" max="50" step="1" value="0" oninput="updateShadeParam('tint', this.value)" />
+          </div>
+
+          <div class="shade-slider-row">
+            <div class="shade-slider-header">
+              <span>🎨 채도 (Saturation)</span>
+              <span id="shade-sat-val" class="shade-slider-val" onclick="updateShadeParam('saturation', 0)" title="클릭 시 0%로 초기화">0%</span>
+            </div>
+            <input type="range" id="shade-sat-slider" class="shade-range sat-gradient" min="-100" max="100" step="1" value="0" oninput="updateShadeParam('saturation', this.value)" />
+          </div>
+        </div>
+
+        <!-- 3. 치아 조각 복사·비교 컨트롤 (조각 생성 시 표시) -->
+        <div id="shade-patch-controls" class="shade-panel-section" style="display: none; flex-direction: column;">
+          <div class="shade-section-title">
+            <span>✂️ 비교 조각 관리 (<span id="shade-patch-count">0개</span>)</span>
+            <button type="button" class="btn-danger" onclick="clearAllShadePatches()" style="padding: 2px 7px; font-size: 11px;">전체 지우기</button>
+          </div>
+          <div class="shade-patch-box">
+            <div class="shade-slider-row" style="margin-bottom: 4px;">
+              <div class="shade-slider-header">
+                <span>↻ 선택 조각 회전 (탭 각도 맞춤)</span>
+                <span id="shade-patch-angle-val" class="shade-slider-val" onclick="updateActivePatchAngle(0)" title="클릭 시 0°로 초기화">0°</span>
+              </div>
+              <input type="range" id="shade-patch-angle-slider" class="shade-range" min="-45" max="45" step="1" value="0" oninput="updateActivePatchAngle(this.value)" />
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #166534; cursor: pointer;">
+                <input type="checkbox" checked onchange="toggleShadePatchBorder(this.checked)" />
+                조각 테두리 표시
+              </label>
+              <button type="button" onclick="removeActiveShadePatch()" style="padding: 3px 8px; font-size: 11.5px; font-weight: 700;">선택 조각 삭제</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 내보내기 -->
+        <div class="shade-panel-section">
+          <div class="shade-section-title">
+            <span>💾 파일 내보내기 (원본 해상도)</span>
+          </div>
+          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 10px; cursor: pointer;">
+            <input type="checkbox" id="shade-export-include-patches" />
+            복사한 치아 비교 조각 포함해서 저장
+          </label>
+          <div class="shade-export-stack">
+            <button type="button" id="btn-shade-export-png" class="shade-export-btn original-png" onclick="exportShadeImage('png')" disabled>
+              🖼️ 원본 내보내기 (무손실 PNG)
+            </button>
+            <button type="button" id="btn-shade-export-jpg" class="shade-export-btn primary-jpg" onclick="exportShadeImage('jpg')" disabled>
+              📷 고화질 JPG 내보내기 (95%)
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
 </div>
@@ -3070,6 +3278,8 @@
     } else if (tabId === 'equipment') {
       if (typeof goTodayEquipmentWeek === 'function') goTodayEquipmentWeek();
       else if (typeof renderEquipmentTab === 'function') renderEquipmentTab();
+    } else if (tabId === 'shade') {
+      if (typeof initShadeModule === 'function') initShadeModule();
     } else if (tabId === 'confirm') {
       const frame = document.getElementById('confirm-app-frame');
       if (frame && !frame.getAttribute('src')) {
