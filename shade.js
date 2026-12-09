@@ -87,7 +87,7 @@
     // 치아 조각 복사·비교 (정규화 0~1 이미지 좌표)
     patches: [], // { id, sx, sy, sw, sh, dx, dy, angleDeg }
     activePatchId: null,
-    showPatchBorder: true,
+    showPatchBorder: false,
     isSelectingPatch: false,
     selStartImg: null,
     selCurrImg: null,
@@ -163,7 +163,7 @@
       }
     });
 
-    // 단축키 (Space 누르고 있으면 원본 비교)
+    // 단축키 (Space: 원본 비교 / Delete·Backspace: 선택한 비교 조각 삭제)
     window.addEventListener('keydown', e => {
       const tab = document.getElementById('tab-shade');
       if (!tab || !tab.classList.contains('active') || !state.hasImage) return;
@@ -171,6 +171,10 @@
       if (e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         setHoldingOriginal(true);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.activePatchId) {
+        e.preventDefault();
+        removeActiveShadePatch();
+        flashStatusPill('🗑️ 선택한 비교 조각이 삭제되었습니다.');
       }
     });
     window.addEventListener('keyup', e => {
