@@ -1325,9 +1325,22 @@ function saveCurrentMaterialOrderToCheckList() {
   }
   materialSavedHistory.unshift(newBatch);
   archiveOrdersToStatsLog(targetItems);
+
+  // 입고 확인 체크로 넘긴 선택 항목들은 이번 주 발주 목록에서 자동 삭제
+  const movedIds = new Set(targetItems.map(ord => ord.id));
+  materialOrders = materialOrders.filter(ord => !movedIds.has(ord.id));
+
+  // 필터링하던 카테고리에 남은 항목이 없으면 전체 보기로 자동 전환
+  if (
+    materialSupplierFilter !== 'ALL' &&
+    !materialOrders.some(o => normalizeMaterialCategory(o.category || o.supplier) === materialSupplierFilter)
+  ) {
+    materialSupplierFilter = 'ALL';
+  }
+
   saveStoredMaterialHistory();
-  renderMaterialSavedHistory();
-  renderMaterialMasterGrid();
+  saveStoredMaterialsOrders();
+  renderMaterialTab();
 
   const card = document.getElementById('material-saved-history-card');
   if (card) {
