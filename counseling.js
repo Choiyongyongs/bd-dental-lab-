@@ -1272,12 +1272,6 @@
         } else {
           selectedMember = clicked;
           expandedRecordIds.clear();
-          const list = [...(recordsByMember[clicked] || [])].sort((a, b) =>
-            String(b.date || '').localeCompare(String(a.date || ''))
-          );
-          if (list.length > 0) {
-            expandedRecordIds.add(list[0].id);
-          }
         }
         renderUnlockedView(root);
       });
