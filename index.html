@@ -1004,9 +1004,11 @@
   <script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
   <link rel="stylesheet" href="materials-lunch.css?v=1797990000000">
   <link rel="stylesheet" href="shade.css?v=1797991000000">
+  <link rel="stylesheet" href="counseling.css?v=1797995000000">
   <script src="materials.js?v=1797990000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
   <script src="shade.js?v=1797991000000"></script>
+  <script src="counseling.js?v=1797995000000"></script>
 </head>
 <body>
 <div class="container">
@@ -1030,6 +1032,7 @@
         <button class="tab-btn" onclick="switchTab('material')"><span class="tab-icon">📦</span><span class="tab-text">재료</span></button>
         <button class="tab-btn" onclick="switchTab('equipment')"><span class="tab-icon">⚙️</span><span class="tab-text">장비</span></button>
         <button class="tab-btn" onclick="switchTab('shade')"><span class="tab-icon">🎨</span><span class="tab-text">보정</span></button>
+        <button class="tab-btn" onclick="switchTab('counseling')"><span class="tab-icon">💬</span><span class="tab-text">면담</span></button>
         <button class="tab-btn" onclick="switchTab('confirm')"><span class="tab-icon">🦷</span><span class="tab-text">컨펌</span></button>
       </div>
     </div>
@@ -1648,6 +1651,11 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- 9. 직원 면담 관리 탭 (종단간 암호화 보호) -->
+  <div id="tab-counseling" class="tab-content">
+    <div id="counseling-root"></div>
   </div>
 
 </div>
@@ -3285,6 +3293,11 @@
     // 컨펌 탭 진입 시 전체 화면(풀화면) 모드 활성화, 다른 탭 이동 시 해제
     document.body.classList.toggle('confirm-fullmode', tabId === 'confirm');
 
+    // 보안: 면담 탭에서 다른 탭으로 이탈 시 즉시 메모리 파기 및 자동 잠금
+    if (tabId !== 'counseling' && typeof lockCounselingTab === 'function') {
+      lockCounselingTab();
+    }
+
     const today = new Date();
     const curY = today.getFullYear();
     const curM = today.getMonth();
@@ -3320,6 +3333,8 @@
       else if (typeof renderEquipmentTab === 'function') renderEquipmentTab();
     } else if (tabId === 'shade') {
       if (typeof initShadeModule === 'function') initShadeModule();
+    } else if (tabId === 'counseling') {
+      if (typeof renderCounselingTab === 'function') renderCounselingTab();
     } else if (tabId === 'confirm') {
       const frame = document.getElementById('confirm-app-frame');
       if (frame && !frame.getAttribute('src')) {
@@ -7192,10 +7207,11 @@
   if (typeof initMaterialsModule === 'function') initMaterialsModule();
   if (typeof initEquipmentModule === 'function') initEquipmentModule();
   if (typeof initShadeModule === 'function') initShadeModule();
+  if (typeof initCounselingModule === 'function') initCounselingModule();
 
-  // 새로고침 시 마지막으로 보고 있던 탭(재료·장비·보정·컨펌 등) 자동 복원
+  // 새로고침 시 마지막으로 보고 있던 탭(재료·장비·보정·면담·컨펌 등) 자동 복원
   (function restoreActiveTabOnLoad() {
-    const validTabs = ['calendar', 'leave', 'overtime', 'stats', 'material', 'equipment', 'shade', 'confirm'];
+    const validTabs = ['calendar', 'leave', 'overtime', 'stats', 'material', 'equipment', 'shade', 'counseling', 'confirm'];
     const hashTab = (window.location.hash || '').replace(/^#/, '').trim();
     let savedTab = '';
     try {
