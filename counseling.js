@@ -1,12 +1,13 @@
 /**
  * =========================================================================
- * BD Dental Lab - 직원별 면담 기록 관리 · 암호화 인쇄물 첨부 & 통합 보안 모듈 (counseling.js)
+ * BD Dental Lab - 직원별 면담 기록 관리 · 인라인 이미지 · 펜/도형 드로잉 & 통합 보안 모듈 (counseling.js)
  * [보안 및 프라이버시 설계]
  * 1. 비밀번호 평문/단순 해시는 소스코드·HTML·DB·스토리지 어디에도 존재하지 않음 (0건).
  * 2. Web Crypto API 기반 PBKDF2-HMAC-SHA-512 (1,000,000회 연산) + AES-256-GCM 인증 암호화.
  * 3. 잠금 해제 직후 기본 화면에서는 어떤 직원도 선택되어 있지 않으며(건수/표시점 비노출),
  *    면담 중 옆 직원이 화면을 보더라도 타 직원의 면담 기록이 절대 노출되지 않음.
- * 4. 3단계 서식(제목 / 소제목 / 내용) 및 첨부 인쇄물(파일별 256-bit AES-GCM 암호화) 지원.
+ * 4. 3단계 서식(제목 / 소제목 / 내용), 입력창 내부 이미지 즉시 표시, 빈 그림판 삽입,
+ *    펜·형광펜·직선·화살표·사각형·원·지우개 드로잉 및 파일별 256-bit AES-GCM 암호화 첨부 지원.
  * =========================================================================
  */
 
@@ -24,7 +25,6 @@
   const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
   const MAX_SCAN_IMG_DIM = 2200;
 
-  // 대상 직원 고정 목록
   const COUNSEL_MEMBERS = ['세진', '소영', '이슬', '서영', '찬유'];
 
   // 초기 암호화 볼트 (비밀번호 없이 복호화 불가능한 AES-256-GCM 암호문)
@@ -40,10 +40,11 @@
   let sessionKey = null;          // CryptoKey (extractable: false)
   let sessionSaltB64 = '';
   let sessionIter = PBKDF2_ITERATIONS;
-  let recordsByMember = null;     // { '세진': [ { id, date, summaryTitle, html, files, createdAt, updatedAt } ], ... }
-  let selectedMember = null;      // 잠금 해제 직후 반드시 null (아무도 선택 안 된 상태)
+  let recordsByMember = null;     // { '세진': [ { id, date, summaryTitle, html, files, boards, createdAt, updatedAt } ], ... }
+  let selectedMember = null;      // 잠금 해제 직후 반드시 null
   let expandedRecordIds = new Set();
   let activeObjectUrls = [];
+  let decryptedImageUrlCache = new Map(); // attId -> objectURL (세션 중에만 유지, 잠금 시 즉시 전체 revoke)
 
   let failedAttempts = 0;
   let lockoutUntil = 0;
@@ -52,7 +53,7 @@
   let latestEncryptedEnvelope = null;
 
   // =========================================================================
-  // 기본 유틸리티 & 안전한 리치 텍스트(제목/소제목/내용) 새니타이저
+  // 유틸리티 & HTML 새니타이저 (3단계 텍스트 서식 + 인라인 이미지/그림판 플레이스홀더 허용)
   // =========================================================================
   function bytesToB64(bytes) {
     let bin = '';
@@ -98,9 +99,25 @@
       .replace(/'/g, '&#39;');
   }
 
-  // 화이트리스트 기반 HTML 새니타이저 (3단계 서식 클래스 및 기본 강조 태그만 허용, XSS 완전 차단)
   const ALLOWED_TAGS = new Set(['DIV', 'P', 'B', 'STRONG', 'U', 'MARK', 'UL', 'LI', 'BR', 'SPAN']);
-  const ALLOWED_CLASSES = new Set(['c-fmt-h1', 'c-fmt-h2', 'c-fmt-body', 'c-fmt-highlight']);
+  const ALLOWED_CLASSES = new Set(['c-fmt-h1', 'c-fmt-h2', 'c-fmt-body', 'c-fmt-highlight', 'c-inline-board']);
+
+  // 에디터 DOM에서 저장용 순수 HTML 추출 (인라인 캔버스 UI 내부 요소를 깔끔한 플레이스홀더로 직렬화)
+  function serializeEditorHtml(editorEl) {
+    const clone = editorEl.cloneNode(true);
+    clone.querySelectorAll('.c-inline-board').forEach(boardEl => {
+      const bId = boardEl.getAttribute('data-board-id') || '';
+      const aId = boardEl.getAttribute('data-att-id') || '';
+      const sz = boardEl.getAttribute('data-size') || 'lg';
+      const placeholder = document.createElement('div');
+      placeholder.className = 'c-inline-board';
+      placeholder.setAttribute('data-board-id', bId);
+      if (aId) placeholder.setAttribute('data-att-id', aId);
+      placeholder.setAttribute('data-size', sz);
+      boardEl.replaceWith(placeholder);
+    });
+    return sanitizeRichHtml(clone.innerHTML);
+  }
 
   function sanitizeRichHtml(rawHtml) {
     const parser = new DOMParser();
@@ -116,12 +133,25 @@
       }
 
       let tag = node.tagName.toUpperCase();
+      if (tag === 'DIV' && node.classList.contains('c-inline-board')) {
+        const bId = (node.getAttribute('data-board-id') || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        const aId = (node.getAttribute('data-att-id') || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        const szRaw = node.getAttribute('data-size') || 'lg';
+        const sz = ['sm', 'md', 'lg'].includes(szRaw) ? szRaw : 'lg';
+        if (!bId) return null;
+        const boardPlaceholder = document.createElement('div');
+        boardPlaceholder.className = 'c-inline-board';
+        boardPlaceholder.setAttribute('data-board-id', bId);
+        if (aId) boardPlaceholder.setAttribute('data-att-id', aId);
+        boardPlaceholder.setAttribute('data-size', sz);
+        return boardPlaceholder;
+      }
+
       let forcedClass = '';
       if (tag === 'H1') { tag = 'DIV'; forcedClass = 'c-fmt-h1'; }
       else if (tag === 'H2' || tag === 'H3') { tag = 'DIV'; forcedClass = 'c-fmt-h2'; }
 
       if (!ALLOWED_TAGS.has(tag)) {
-        // 허용되지 않은 태그는 내부 텍스트/허용 자식만 풀어서 보존
         const frag = document.createDocumentFragment();
         Array.from(node.childNodes).forEach(ch => {
           const cleaned = cleanNode(ch);
@@ -135,7 +165,7 @@
       if (forcedClass) clsList.push(forcedClass);
       if (node.classList && node.classList.length > 0) {
         node.classList.forEach(c => {
-          if (ALLOWED_CLASSES.has(c) && !clsList.includes(c)) clsList.push(c);
+          if (ALLOWED_CLASSES.has(c) && c !== 'c-inline-board' && !clsList.includes(c)) clsList.push(c);
         });
       }
       if (clsList.length > 0) {
@@ -172,7 +202,9 @@
     }
     const fullText = (doc.body.textContent || '').trim();
     const firstLine = fullText.split(/\r?\n/).map(s => s.trim()).find(Boolean) || '';
-    return firstLine ? firstLine.slice(0, 60) : '면담 기록';
+    if (firstLine) return firstLine.slice(0, 60);
+    if (doc.querySelector('.c-inline-board')) return '이미지 · 드로잉 면담 기록';
+    return '면담 기록';
   }
 
   function plainTextToRichHtml(text) {
@@ -205,6 +237,183 @@
     }
   }
 
+  function clearDecryptedImageCache() {
+    decryptedImageUrlCache.forEach(url => {
+      try { URL.revokeObjectURL(url); } catch (e) {}
+    });
+    decryptedImageUrlCache.clear();
+  }
+
+  // =========================================================================
+  // 벡터 펜 · 도형 렌더링 엔진 (정규화 0~1 좌표 -> 어떤 크기/해상도에서도 선명하게 복원)
+  // =========================================================================
+  function renderStrokesOnCanvas(canvas, strokes, liveStroke) {
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width || canvas.clientWidth || 600));
+    const cssH = Math.max(1, Math.round(rect.height || canvas.clientHeight || 340));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, targetW, targetH);
+
+    const all = Array.isArray(strokes) ? [...strokes] : [];
+    if (liveStroke) all.push(liveStroke);
+    if (all.length === 0) return;
+
+    // 기준 폭 800px 대비 선 굵기 비례 스케일링
+    const scaleFactor = targetW / 800;
+
+    all.forEach(st => {
+      if (!st || !Array.isArray(st.pts) || st.pts.length === 0) return;
+      drawSingleStroke(ctx, st, targetW, targetH, scaleFactor);
+    });
+  }
+
+  function drawSingleStroke(ctx, st, w, h, scaleFactor) {
+    const pts = st.pts;
+    const baseWidth = Math.max(1.5, (Number(st.width) || 3.5) * scaleFactor);
+    const tool = st.tool || 'pen';
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (tool === 'eraser') {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = 'rgba(0,0,0,1)';
+      ctx.lineWidth = baseWidth * 5.0;
+      traceSmoothFreehand(ctx, pts, w, h);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = st.color || '#ef4444';
+    ctx.fillStyle = st.color || '#ef4444';
+
+    if (tool === 'highlighter') {
+      ctx.globalAlpha = 0.34;
+      ctx.lineWidth = baseWidth * 3.8;
+      traceSmoothFreehand(ctx, pts, w, h);
+      ctx.stroke();
+    } else if (tool === 'pen') {
+      ctx.lineWidth = baseWidth;
+      traceSmoothFreehand(ctx, pts, w, h);
+      ctx.stroke();
+    } else if (tool === 'line' && pts.length >= 2) {
+      const p0 = pts[0];
+      const p1 = pts[pts.length - 1];
+      ctx.lineWidth = baseWidth;
+      ctx.beginPath();
+      ctx.moveTo(p0[0] * w, p0[1] * h);
+      ctx.lineTo(p1[0] * w, p1[1] * h);
+      ctx.stroke();
+    } else if (tool === 'arrow' && pts.length >= 2) {
+      const p0 = pts[0];
+      const p1 = pts[pts.length - 1];
+      const x0 = p0[0] * w, y0 = p0[1] * h;
+      const x1 = p1[0] * w, y1 = p1[1] * h;
+      const angle = Math.atan2(y1 - y0, x1 - x0);
+      const headLen = Math.max(12 * scaleFactor, baseWidth * 3.8);
+
+      ctx.lineWidth = baseWidth;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x1 - headLen * Math.cos(angle - Math.PI / 6), y1 - headLen * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(x1 - headLen * Math.cos(angle + Math.PI / 6), y1 - headLen * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+    } else if (tool === 'rect' && pts.length >= 2) {
+      const p0 = pts[0];
+      const p1 = pts[pts.length - 1];
+      const x = Math.min(p0[0], p1[0]) * w;
+      const y = Math.min(p0[1], p1[1]) * h;
+      const rw = Math.abs(p1[0] - p0[0]) * w;
+      const rh = Math.abs(p1[1] - p0[1]) * h;
+      ctx.lineWidth = baseWidth;
+      ctx.strokeRect(x, y, rw, rh);
+    } else if (tool === 'circle' && pts.length >= 2) {
+      const p0 = pts[0];
+      const p1 = pts[pts.length - 1];
+      const cx = ((p0[0] + p1[0]) / 2) * w;
+      const cy = ((p0[1] + p1[1]) / 2) * h;
+      const rx = Math.max(1, (Math.abs(p1[0] - p0[0]) / 2) * w);
+      const ry = Math.max(1, (Math.abs(p1[1] - p0[1]) / 2) * h);
+      ctx.lineWidth = baseWidth;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function traceSmoothFreehand(ctx, pts, w, h) {
+    ctx.beginPath();
+    if (pts.length === 1) {
+      const x = pts[0][0] * w;
+      const y = pts[0][1] * h;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 0.1, y + 0.1);
+      return;
+    }
+    ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const cx = pts[i][0] * w;
+      const cy = pts[i][1] * h;
+      const nx = ((pts[i][0] + pts[i + 1][0]) / 2) * w;
+      const ny = ((pts[i][1] + pts[i + 1][1]) / 2) * h;
+      ctx.quadraticCurveTo(cx, cy, nx, ny);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last[0] * w, last[1] * h);
+  }
+
+  // 배경 이미지 + 드로잉 스트로크를 하나의 고해상도 이미지 Blob으로 합성 (확대 미리보기/다운로드용)
+  async function compositeBoardToBlob(bgImgEl, strokes) {
+    const w = bgImgEl ? (bgImgEl.naturalWidth || 1200) : 1200;
+    const h = bgImgEl ? (bgImgEl.naturalHeight || 640) : 640;
+
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const outCtx = out.getContext('2d');
+    outCtx.fillStyle = '#ffffff';
+    outCtx.fillRect(0, 0, w, h);
+    if (bgImgEl) {
+      outCtx.drawImage(bgImgEl, 0, 0, w, h);
+    }
+
+    // 지우개가 배경 이미지를 지우지 않도록 별도 투명 레이어에 스트로크를 그린 뒤 합성
+    if (Array.isArray(strokes) && strokes.length > 0) {
+      const strokeLayer = document.createElement('canvas');
+      strokeLayer.width = w;
+      strokeLayer.height = h;
+      const sCtx = strokeLayer.getContext('2d');
+      const scaleFactor = w / 800;
+      strokes.forEach(st => drawSingleStroke(sCtx, st, w, h, scaleFactor));
+      outCtx.drawImage(strokeLayer, 0, 0);
+    }
+
+    return new Promise(resolve => {
+      out.toBlob(blob => resolve(blob), 'image/png');
+    });
+  }
+
   // =========================================================================
   // Web Crypto API (PBKDF2-SHA-512 -> Non-extractable AES-256-GCM)
   // =========================================================================
@@ -232,7 +441,6 @@
     );
   }
 
-  // 이전 데이터 포맷(단일 메모/첨부)도 손실 없이 회차별 기록 배열로 자동 호환 변환
   function normalizeVaultPayload(parsed) {
     const map = {};
     COUNSEL_MEMBERS.forEach(m => { map[m] = []; });
@@ -250,6 +458,7 @@
               summaryTitle: r.summaryTitle || extractSummaryTitleFromHtml(cleanHtml),
               html: cleanHtml,
               files: Array.isArray(r.files) ? r.files.filter(f => f && f.id && f.path && f.fek && f.iv) : [],
+              boards: (r.boards && typeof r.boards === 'object') ? r.boards : {},
               createdAt: r.createdAt || new Date().toISOString(),
               updatedAt: r.updatedAt || new Date().toISOString()
             };
@@ -258,7 +467,6 @@
       return map;
     }
 
-    // 구버전(notes / files 객체) 자동 마이그레이션
     if (parsed && (parsed.notes || parsed.files)) {
       const notes = parsed.notes || {};
       const files = parsed.files || {};
@@ -266,13 +474,14 @@
         const memoTxt = typeof notes[m] === 'string' ? notes[m].trim() : '';
         const attList = Array.isArray(files[m]) ? files[m].filter(f => f && f.id && f.path && f.fek && f.iv) : [];
         if (memoTxt || attList.length > 0) {
-          const html = memoTxt ? plainTextToRichHtml(memoTxt) : '<div class="c-fmt-body">첨부 인쇄물 기록</div>';
+          const html = memoTxt ? plainTextToRichHtml(memoTxt) : '<div class="c-fmt-body">첨부 파일 기록</div>';
           map[m].push({
             id: 'rec_mig_' + Date.now() + '_' + randomHex(3),
             date: getTodayDateStr(),
             summaryTitle: extractSummaryTitleFromHtml(html),
             html,
             files: attList,
+            boards: {},
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
           });
@@ -400,7 +609,6 @@
       cacheLocalEnvelope(env, false);
 
       if (sessionKey && recordsByMember !== null) {
-        // 작성 모달이 열려 있을 때는 입력 방해 방지
         if (document.querySelector('.counsel-modal-backdrop')) return;
         try {
           if (env.s !== sessionSaltB64) {
@@ -418,9 +626,9 @@
   }
 
   // =========================================================================
-  // 첨부 인쇄물 암호화 업로드 / 복호화 미리보기 / 삭제
+  // 첨부 파일 암호화 업로드 / 복호화 로더
   // =========================================================================
-  async function optimizeImageHandoutIfNeeded(file) {
+  async function optimizeImageIfNeeded(file) {
     const mime = (file.type || '').toLowerCase();
     if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(mime)) {
       const buf = await file.arrayBuffer();
@@ -457,8 +665,8 @@
             return;
           }
           const buf = await blob.arrayBuffer();
-          const cleanName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
-          resolve({ buffer: buf, mime: 'image/jpeg', name: cleanName });
+          const baseName = (file.name || 'image').replace(/\.[^.]+$/, '');
+          resolve({ buffer: buf, mime: 'image/jpeg', name: `${baseName}.jpg` });
         }, 'image/jpeg', 0.86);
       };
       img.onerror = async () => {
@@ -479,7 +687,7 @@
       throw new Error('클라우드 저장소 연결을 확인할 수 없습니다.');
     }
 
-    const prepared = await optimizeImageHandoutIfNeeded(file);
+    const prepared = await optimizeImageIfNeeded(file);
     const rawFek = window.crypto.getRandomValues(new Uint8Array(32));
     const fileIv = window.crypto.getRandomValues(new Uint8Array(12));
     const fileCryptoKey = await window.crypto.subtle.importKey(
@@ -510,9 +718,16 @@
       throw new Error(error.message || '파일 업로드 실패');
     }
 
+    const attId = 'att_' + Date.now() + '_' + randomHex(4);
+    // 방금 업로드한 이미지는 재다운로드 없이 즉시 화면에 띄울 수 있도록 세션 캐시에 등록
+    if ((prepared.mime || '').startsWith('image/')) {
+      const localObjUrl = URL.createObjectURL(new Blob([prepared.buffer], { type: prepared.mime }));
+      decryptedImageUrlCache.set(attId, localObjUrl);
+    }
+
     return {
-      id: 'att_' + Date.now() + '_' + randomHex(4),
-      name: file.name,
+      id: attId,
+      name: file.name || prepared.name || '첨부파일',
       mime: prepared.mime || 'application/octet-stream',
       size: prepared.buffer.byteLength,
       date: getTodayDateStr(),
@@ -520,6 +735,56 @@
       fek: bytesToB64(rawFek),
       iv: bytesToB64(fileIv)
     };
+  }
+
+  async function decryptFileToBlob(fileMeta) {
+    const client = getSupabaseStorageClient();
+    if (!client) throw new Error('클라우드 저장소 연결을 확인할 수 없습니다.');
+
+    let encBuf = null;
+    const { data: blobData, error } = await client.storage
+      .from(STORAGE_BUCKET)
+      .download(fileMeta.path);
+
+    if (!error && blobData) {
+      encBuf = await blobData.arrayBuffer();
+    } else {
+      const { data: pub } = client.storage.from(STORAGE_BUCKET).getPublicUrl(fileMeta.path);
+      if (!pub || !pub.publicUrl) {
+        throw new Error((error && error.message) || '파일을 내려받을 수 없습니다.');
+      }
+      const resp = await fetch(pub.publicUrl);
+      if (!resp.ok) throw new Error('파일 다운로드 실패');
+      encBuf = await resp.arrayBuffer();
+    }
+
+    const fileCryptoKey = await window.crypto.subtle.importKey(
+      'raw',
+      b64ToBytes(fileMeta.fek),
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+
+    const plainBuf = await window.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(fileMeta.iv) },
+      fileCryptoKey,
+      encBuf
+    );
+
+    const mime = fileMeta.mime || 'application/octet-stream';
+    return new Blob([plainBuf], { type: mime });
+  }
+
+  async function getDecryptedImageObjectUrl(fileMeta) {
+    if (!fileMeta || !fileMeta.id) return '';
+    if (decryptedImageUrlCache.has(fileMeta.id)) {
+      return decryptedImageUrlCache.get(fileMeta.id);
+    }
+    const blob = await decryptFileToBlob(fileMeta);
+    const url = URL.createObjectURL(blob);
+    decryptedImageUrlCache.set(fileMeta.id, url);
+    return url;
   }
 
   async function removeStoragePathsQuietly(paths) {
@@ -534,50 +799,22 @@
   async function openOrDownloadEncryptedFile(fileMeta) {
     if (!sessionKey || !fileMeta) return;
     resetIdleTimer();
-    const client = getSupabaseStorageClient();
-    if (!client) {
-      alert('클라우드 저장소 연결을 확인할 수 없습니다.');
-      return;
-    }
 
     try {
-      const { data: blobData, error } = await client.storage
-        .from(STORAGE_BUCKET)
-        .download(fileMeta.path);
-
-      if (error || !blobData) {
-        throw new Error((error && error.message) || '파일을 내려받을 수 없습니다.');
-      }
-
-      const encBuf = await blobData.arrayBuffer();
-      const fileCryptoKey = await window.crypto.subtle.importKey(
-        'raw',
-        b64ToBytes(fileMeta.fek),
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['decrypt']
-      );
-
-      const plainBuf = await window.crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: b64ToBytes(fileMeta.iv) },
-        fileCryptoKey,
-        encBuf
-      );
-
+      const plainBlob = await decryptFileToBlob(fileMeta);
       const mime = fileMeta.mime || 'application/octet-stream';
-      const plainBlob = new Blob([plainBuf], { type: mime });
 
       if (mime.startsWith('image/') || mime === 'application/pdf' || /\.pdf$/i.test(fileMeta.name)) {
         const previewBlob = (mime === 'application/pdf' || /\.pdf$/i.test(fileMeta.name))
-          ? new Blob([plainBuf], { type: 'application/pdf' })
+          ? new Blob([await plainBlob.arrayBuffer()], { type: 'application/pdf' })
           : plainBlob;
-        openAttachmentPreviewModal(fileMeta, previewBlob);
+        openAttachmentPreviewModal(fileMeta.name, fileMeta.size, previewBlob);
       } else {
         triggerBlobDownload(plainBlob, fileMeta.name);
       }
     } catch (err) {
       console.error('[Counseling] File decrypt error:', err);
-      alert('인쇄물 복호화 중 오류가 발생했습니다: ' + (err.message || err));
+      alert('첨부 파일 복호화 중 오류가 발생했습니다: ' + (err.message || err));
     }
   }
 
@@ -585,7 +822,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = fileName || '면담인쇄물';
+    a.download = fileName || '첨부파일';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -594,14 +831,14 @@
     }, 5000);
   }
 
-  function openAttachmentPreviewModal(fileMeta, blob) {
+  function openAttachmentPreviewModal(titleName, byteSize, blob) {
     const objUrl = URL.createObjectURL(blob);
     activeObjectUrls.push(objUrl);
 
     const isPdf = blob.type === 'application/pdf';
     const contentHtml = isPdf
-      ? `<iframe src="${objUrl}" style="width:100%; height:100%; border:none; border-radius:8px; background:#ffffff;" title="인쇄물 미리보기"></iframe>`
-      : `<img src="${objUrl}" alt="${escapeHtml(fileMeta.name)}" style="max-width:100%; height:auto; border-radius:8px; box-shadow:0 8px 25px rgba(0,0,0,0.4); background:#ffffff;" />`;
+      ? `<iframe src="${objUrl}" style="width:100%; height:100%; border:none; border-radius:8px; background:#ffffff;" title="파일 미리보기"></iframe>`
+      : `<img src="${objUrl}" alt="${escapeHtml(titleName)}" style="max-width:100%; height:auto; border-radius:8px; box-shadow:0 8px 25px rgba(0,0,0,0.4); background:#ffffff;" />`;
 
     const backdrop = document.createElement('div');
     backdrop.className = 'counsel-modal-backdrop counsel-preview-backdrop';
@@ -611,8 +848,8 @@
         <div class="counsel-preview-header">
           <div style="display:flex; align-items:center; gap:10px; min-width:0;">
             <span style="font-size:16px;">${isPdf ? '📄' : '🖼️'}</span>
-            <strong style="font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(fileMeta.name)}</strong>
-            <span style="font-size:12px; color:#94a3b8;">(${formatFileSize(fileMeta.size)})</span>
+            <strong style="font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(titleName)}</strong>
+            ${byteSize ? `<span style="font-size:12px; color:#94a3b8;">(${formatFileSize(byteSize)})</span>` : ''}
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
             <button type="button" class="c-prev-dl" style="background:#2563eb; color:#ffffff; border:none; padding:6px 12px; border-radius:7px; font-size:12.5px; font-weight:800; cursor:pointer;">⬇️ 다운로드</button>
@@ -631,7 +868,7 @@
     };
 
     document.body.appendChild(backdrop);
-    backdrop.querySelector('.c-prev-dl')?.addEventListener('click', () => triggerBlobDownload(blob, fileMeta.name));
+    backdrop.querySelector('.c-prev-dl')?.addEventListener('click', () => triggerBlobDownload(blob, titleName));
     backdrop.querySelector('.c-prev-close')?.addEventListener('click', closePreview);
     backdrop.addEventListener('click', e => {
       if (e.target === backdrop) closePreview();
@@ -687,7 +924,7 @@
   function lockCounselingTab() {
     sessionKey = null;
     sessionSaltB64 = '';
-    selectedMember = null; // 다시 들어올 때 아무도 선택되어 있지 않도록 초기화
+    selectedMember = null;
     expandedRecordIds.clear();
     if (recordsByMember) {
       Object.keys(recordsByMember).forEach(k => { recordsByMember[k] = []; });
@@ -699,10 +936,79 @@
       idleTimer = null;
     }
     closeAllCounselingModals();
+    clearDecryptedImageCache();
     const container = document.getElementById('counseling-root');
     if (container) {
       renderLockScreen(container);
     }
+  }
+
+  // =========================================================================
+  // 읽기 전용 뷰의 인라인 이미지 + 드로잉 보드 복원 (저장된 면담 열람용)
+  // =========================================================================
+  function hydrateReadOnlyBoards(containerEl, rec) {
+    const boardsMap = (rec && rec.boards) || {};
+    const filesList = (rec && Array.isArray(rec.files)) ? rec.files : [];
+
+    containerEl.querySelectorAll('.c-inline-board').forEach(async boardEl => {
+      const bId = boardEl.getAttribute('data-board-id') || '';
+      const aId = boardEl.getAttribute('data-att-id') || (boardsMap[bId] && boardsMap[bId].attId) || '';
+      const bData = boardsMap[bId] || { strokes: [] };
+      const strokes = Array.isArray(bData.strokes) ? bData.strokes : [];
+
+      boardEl.setAttribute('contenteditable', 'false');
+      boardEl.innerHTML = '';
+
+      const stage = document.createElement('div');
+      stage.className = 'c-board-stage';
+      stage.style.cursor = 'zoom-in';
+      stage.title = '클릭하여 크게 보기 / 다운로드';
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'c-board-stroke-canvas';
+      let bgImgEl = null;
+
+      if (aId) {
+        const meta = filesList.find(f => f.id === aId);
+        if (meta) {
+          const img = document.createElement('img');
+          img.className = 'c-board-bg-img';
+          img.alt = meta.name || '첨부 이미지';
+          bgImgEl = img;
+          stage.appendChild(img);
+          stage.appendChild(canvas);
+          boardEl.appendChild(stage);
+
+          try {
+            const url = await getDecryptedImageObjectUrl(meta);
+            if (!boardEl.isConnected) return;
+            img.onload = () => {
+              renderStrokesOnCanvas(canvas, strokes, null);
+            };
+            img.src = url;
+          } catch (e) {
+            stage.innerHTML = `<div style="padding:18px; color:#dc2626; font-size:12.5px;">이미지를 불러올 수 없습니다.</div>`;
+          }
+        } else {
+          boardEl.remove();
+          return;
+        }
+      } else {
+        const blank = document.createElement('div');
+        blank.className = 'c-board-blank-bg';
+        stage.appendChild(blank);
+        stage.appendChild(canvas);
+        boardEl.appendChild(stage);
+        requestAnimationFrame(() => renderStrokesOnCanvas(canvas, strokes, null));
+      }
+
+      stage.addEventListener('click', async () => {
+        const blob = await compositeBoardToBlob(bgImgEl, strokes);
+        if (blob) {
+          openAttachmentPreviewModal(`${rec.date}_면담드로잉.png`, blob.size, blob);
+        }
+      });
+    });
   }
 
   // =========================================================================
@@ -782,7 +1088,7 @@
         sessionSaltB64 = envelope.s;
         sessionIter = envelope.iter;
         recordsByMember = loadedMap;
-        selectedMember = null; // 첫 화면은 반드시 미선택 상태!
+        selectedMember = null; // 첫 화면은 항상 아무도 선택 안 된 상태
         expandedRecordIds.clear();
         cacheLocalEnvelope(envelope, true);
 
@@ -809,7 +1115,7 @@
   }
 
   // =========================================================================
-  // UI 2: 잠금 해제 화면 (초기 미선택 상태 -> 직원 클릭 시 기록 목록 + 새 면담 등록)
+  // UI 2: 잠금 해제 화면 (초기 미선택 -> 직원 클릭 시 기록 목록 + 새 면담 등록)
   // =========================================================================
   function renderUnlockedView(root) {
     if (!sessionKey || !recordsByMember) {
@@ -819,7 +1125,6 @@
 
     resetIdleTimer();
 
-    // 타 직원 정보 유출 방지를 위해 상단 이름 버튼에는 건수나 표시점을 일절 노출하지 않음
     const memberTabsHtml = COUNSEL_MEMBERS.map(name => {
       const isActive = name === selectedMember;
       return `
@@ -830,9 +1135,9 @@
     }).join('');
 
     let bodySectionHtml = '';
+    let sortedMemberRecords = [];
 
     if (!selectedMember) {
-      // 첫 화면: 아무도 선택되지 않은 안전한 상태
       bodySectionHtml = `
         <div class="counsel-unselected-box">
           <div style="font-size: 36px; margin-bottom: 10px;">👤</div>
@@ -846,13 +1151,13 @@
         </div>
       `;
     } else {
-      const memberRecords = [...(recordsByMember[selectedMember] || [])].sort((a, b) => {
+      sortedMemberRecords = [...(recordsByMember[selectedMember] || [])].sort((a, b) => {
         const dCmp = String(b.date || '').localeCompare(String(a.date || ''));
         if (dCmp !== 0) return dCmp;
         return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
       });
 
-      const recordsListHtml = memberRecords.length === 0
+      const recordsListHtml = sortedMemberRecords.length === 0
         ? `
           <div class="counsel-unselected-box" style="padding: 48px 20px;">
             <div style="font-size: 15px; font-weight: 700; color: #475569; margin-bottom: 6px;">
@@ -865,13 +1170,13 @@
         `
         : `
           <div class="counsel-records-stack">
-            ${memberRecords.map(rec => {
+            ${sortedMemberRecords.map(rec => {
               const isExpanded = expandedRecordIds.has(rec.id);
               const files = Array.isArray(rec.files) ? rec.files : [];
               const filesHtml = files.length > 0
                 ? `
                   <div class="counsel-files-bar">
-                    <span style="font-size:12px; font-weight:800; color:#475569; margin-right:4px;">📎 면담 인쇄물:</span>
+                    <span style="font-size:12px; font-weight:800; color:#475569; margin-right:4px;">📎 첨부 파일:</span>
                     ${files.map(f => {
                       const isPdf = f.mime === 'application/pdf' || /\.pdf$/i.test(f.name);
                       const isImg = (f.mime || '').startsWith('image/');
@@ -889,13 +1194,13 @@
                 : '';
 
               return `
-                <div class="counsel-entry-card">
+                <div class="counsel-entry-card" data-entry-card="${escapeHtml(rec.id)}">
                   <div class="counsel-entry-header" data-toggle-entry="${escapeHtml(rec.id)}">
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0;">
                       <span style="font-size:12px; color:#64748b; font-weight:900; width:14px;">${isExpanded ? '▼' : '▶'}</span>
                       <span style="background:#0f172a; color:#ffffff; font-size:12.5px; font-weight:800; padding:4px 10px; border-radius:7px;">📅 ${escapeHtml(rec.date)}</span>
                       <strong style="font-size:15px; color:#0f172a;">${escapeHtml(rec.summaryTitle || '면담 기록')}</strong>
-                      ${files.length > 0 ? `<span style="font-size:12px; font-weight:800; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:999px;">📎 인쇄물 ${files.length}개</span>` : ''}
+                      ${files.length > 0 ? `<span style="font-size:12px; font-weight:800; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:999px;">📎 파일 ${files.length}개</span>` : ''}
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
                       <button type="button" data-edit-entry="${escapeHtml(rec.id)}" style="padding:5px 11px; font-size:12px; font-weight:700;">✏️ 수정</button>
@@ -904,7 +1209,7 @@
                   </div>
                   ${isExpanded ? `
                     <div class="counsel-entry-body">
-                      <div class="counsel-rich-content">${rec.html}</div>
+                      <div class="counsel-rich-content" data-rich-body="${escapeHtml(rec.id)}">${rec.html}</div>
                       ${filesHtml}
                     </div>
                   ` : ''}
@@ -918,7 +1223,7 @@
         <div class="counsel-member-action-bar">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <strong style="font-size:17px; color:#0f172a;">👤 ${escapeHtml(selectedMember)} 면담 기록</strong>
-            <span style="font-size:12.5px; font-weight:800; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; padding:3px 10px; border-radius:999px;">총 ${memberRecords.length}건</span>
+            <span style="font-size:12.5px; font-weight:800; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; padding:3px 10px; border-radius:999px;">총 ${sortedMemberRecords.length}건</span>
             <button type="button" id="btn-counsel-unselect" style="padding:4px 10px; font-size:12px; color:#64748b;">가리기</button>
           </div>
           <button type="button" class="btn-primary" id="btn-counsel-new-entry" style="background:#2563eb; border-color:#1d4ed8; font-size:14px; font-weight:800; padding:9px 18px;">
@@ -933,6 +1238,8 @@
       <div class="header" style="margin-bottom: 16px;">
         <div class="title" style="margin: 0;">💬 직원 면담</div>
         <div class="controls">
+          <input type="file" id="counsel-import-json-input" accept=".json,application/json" style="display:none;" />
+          <button type="button" id="btn-counsel-import-json" style="font-weight:700; background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe;" title="정리된 노션 면담 JSON 파일을 불러와 AES-256-GCM 암호화 후 일괄 저장">📥 데이터 가져오기</button>
           <button type="button" id="btn-counsel-change-pw" style="font-weight:700;">🔑 비밀번호 변경</button>
           <button type="button" id="btn-counsel-lock" style="background:#0f172a; color:#ffffff; border-color:#020617; font-weight:800;">🔒 잠금</button>
         </div>
@@ -945,7 +1252,16 @@
       ${bodySectionHtml}
     `;
 
-    // 직원 이름 클릭 (같은 직원 다시 클릭 시 선택 해제하여 가리기)
+    // 펼쳐진 기록 내부의 인라인 이미지 + 펜/도형 드로잉 복원
+    if (selectedMember && sortedMemberRecords.length > 0) {
+      sortedMemberRecords.forEach(rec => {
+        if (expandedRecordIds.has(rec.id)) {
+          const richBody = root.querySelector(`[data-rich-body="${rec.id}"]`);
+          if (richBody) hydrateReadOnlyBoards(richBody, rec);
+        }
+      });
+    }
+
     root.querySelectorAll('[data-counsel-member]').forEach(btn => {
       btn.addEventListener('click', () => {
         const clicked = btn.getAttribute('data-counsel-member');
@@ -956,7 +1272,6 @@
         } else {
           selectedMember = clicked;
           expandedRecordIds.clear();
-          // 가장 최근 기록 1건은 바로 읽기 편하도록 기본 펼침
           const list = [...(recordsByMember[clicked] || [])].sort((a, b) =>
             String(b.date || '').localeCompare(String(a.date || ''))
           );
@@ -1029,12 +1344,99 @@
       });
     });
 
+    const importFileInput = root.querySelector('#counsel-import-json-input');
+    root.querySelector('#btn-counsel-import-json')?.addEventListener('click', () => {
+      importFileInput?.click();
+    });
+    importFileInput?.addEventListener('change', async e => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      await handleImportCounselingJson(file, root);
+    });
+
     root.querySelector('#btn-counsel-change-pw')?.addEventListener('click', () => openChangePasswordModal());
     root.querySelector('#btn-counsel-lock')?.addEventListener('click', () => lockCounselingTab());
   }
 
+  // 외부 JSON(예: 노션 추출본) 일괄 암호화 가져오기 (중복 ID 자동 건너뛰기)
+  async function handleImportCounselingJson(file, root) {
+    if (!sessionKey || !recordsByMember) return;
+    resetIdleTimer();
+
+    const nameAlias = {
+      '박세진': '세진', '세진': '세진',
+      '양소영': '소영', '소영': '소영',
+      '최이슬': '이슬', '이슬': '이슬',
+      '정서영': '서영', '서영': '서영',
+      '김찬유': '찬유', '찬유': '찬유'
+    };
+
+    try {
+      const rawText = await file.text();
+      const parsed = JSON.parse(rawText);
+      const srcMap = parsed && parsed.recordsByMember && typeof parsed.recordsByMember === 'object'
+        ? parsed.recordsByMember
+        : null;
+
+      if (!srcMap) {
+        alert('올바른 면담 가져오기 JSON 형식이 아닙니다.');
+        return;
+      }
+
+      let addedCount = 0;
+      let skippedCount = 0;
+
+      Object.keys(srcMap).forEach(rawMember => {
+        const member = nameAlias[String(rawMember || '').trim()] || String(rawMember || '').trim();
+        if (!COUNSEL_MEMBERS.includes(member) || !Array.isArray(srcMap[rawMember])) return;
+        if (!Array.isArray(recordsByMember[member])) recordsByMember[member] = [];
+
+        const existingIds = new Set(recordsByMember[member].map(r => r.id));
+
+        srcMap[rawMember].forEach(item => {
+          if (!item || typeof item !== 'object') return;
+          const recId = String(item.id || `imp_${Date.now()}_${randomHex(4)}`);
+          if (existingIds.has(recId)) {
+            skippedCount++;
+            return;
+          }
+          const cleanHtml = sanitizeRichHtml(item.html || '');
+          recordsByMember[member].push({
+            id: recId,
+            date: String(item.date || getTodayDateStr()),
+            summaryTitle: String(item.summaryTitle || extractSummaryTitleFromHtml(cleanHtml)),
+            html: cleanHtml || '<div class="c-fmt-body"><br></div>',
+            files: Array.isArray(item.files) ? item.files.filter(f => f && f.id && f.path && f.fek && f.iv) : [],
+            boards: (item.boards && typeof item.boards === 'object') ? item.boards : {},
+            createdAt: item.createdAt || new Date().toISOString(),
+            updatedAt: item.updatedAt || new Date().toISOString()
+          });
+          existingIds.add(recId);
+          addedCount++;
+        });
+      });
+
+      if (addedCount === 0) {
+        alert(`추가할 새로운 면담 기록이 없습니다.\n(이미 등록된 중복 건: ${skippedCount}건)`);
+        return;
+      }
+
+      await persistEncryptedVault();
+      renderUnlockedView(root);
+      alert(
+        `✅ 노션 면담 기록 ${addedCount}건을 암호화하여 Supabase에 저장했습니다!` +
+        (skippedCount > 0 ? `\n(중복으로 건너뛴 건: ${skippedCount}건)` : '') +
+        `\n\n보안을 위해 PC에 남아있는 가져오기 JSON 파일은 삭제해 주세요.`
+      );
+    } catch (err) {
+      console.error('[Counseling] JSON import error:', err);
+      alert('가져오기 처리 중 오류가 발생했습니다: ' + (err.message || err));
+    }
+  }
+
   // =========================================================================
-  // UI 3: 새 면담 등록 / 수정 모달 (3단계 글씨 서식: 제목 / 소제목 / 내용 + 인쇄물 첨부)
+  // UI 3: 새 면담 등록 / 수정 대형 모달 (3단계 글씨 + 본문 이미지 표시 + 펜/도형 그리기)
   // =========================================================================
   function getTopBlocksInSelection(editor) {
     const sel = window.getSelection();
@@ -1042,7 +1444,6 @@
     const range = sel.getRangeAt(0);
     if (!editor.contains(range.commonAncestorContainer)) return [];
 
-    // 에디터 직계 자식이 텍스트 노드일 경우 블록으로 감싸기
     Array.from(editor.childNodes).forEach(node => {
       if (node.nodeType === Node.TEXT_NODE && (node.textContent || '').trim().length > 0) {
         const div = document.createElement('div');
@@ -1054,6 +1455,7 @@
 
     const blocks = [];
     Array.from(editor.children).forEach(child => {
+      if (child.classList && child.classList.contains('c-inline-board')) return;
       if (sel.containsNode(child, true)) {
         blocks.push(child);
       }
@@ -1064,7 +1466,9 @@
       while (cur && cur !== editor && cur.parentNode !== editor) {
         cur = cur.parentNode;
       }
-      if (cur && cur !== editor) blocks.push(cur);
+      if (cur && cur !== editor && !(cur.classList && cur.classList.contains('c-inline-board'))) {
+        blocks.push(cur);
+      }
     }
     return blocks;
   }
@@ -1102,7 +1506,6 @@
 
     blocks.forEach(blk => {
       if (blk.tagName === 'UL') {
-        // UL 리스트를 일반 블록으로 풀기
         Array.from(blk.querySelectorAll('li')).forEach(li => {
           const d = document.createElement('div');
           d.className = tierClass;
@@ -1133,69 +1536,110 @@
     const draftFiles = isEdit && Array.isArray(existingRecord.files)
       ? existingRecord.files.map(f => ({ ...f }))
       : [];
-    const newlyUploadedPaths = []; // 취소 시 스토리지 정리용
-    const removedExistingPaths = []; // 저장 확정 시 스토리지 정리용
+    const draftBoards = isEdit && existingRecord.boards
+      ? JSON.parse(JSON.stringify(existingRecord.boards))
+      : {};
+    const newlyUploadedPaths = [];
+    const removedExistingPaths = [];
     let uploadingNow = false;
+
+    // 현재 펜/도형 그리기 도구 상태
+    const drawState = {
+      tool: 'pen',       // 'pen' | 'highlighter' | 'arrow' | 'line' | 'rect' | 'circle' | 'eraser'
+      color: '#ef4444',
+      width: 4
+    };
 
     const initialHtml = isEdit
       ? existingRecord.html
-      : [
-          '<div class="c-fmt-h1"><br></div>'
-        ].join('');
+      : '<div class="c-fmt-h1"><br></div>';
 
     const backdrop = document.createElement('div');
     backdrop.className = 'counsel-modal-backdrop';
     backdrop.innerHTML = `
       <div class="counsel-editor-modal-box" id="counsel-editor-dropzone">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-          <h3 style="margin:0; font-size:19px; color:#0f172a;">
+          <h3 style="margin:0; font-size:20px; color:#0f172a;">
             ${isEdit ? `✏️ ${escapeHtml(memberName)} 면담 수정` : `➕ ${escapeHtml(memberName)} 새 면담 등록`}
           </h3>
-          <button type="button" id="c-ed-close-x" style="border:none; background:transparent; font-size:19px; cursor:pointer; color:#64748b;">✕</button>
+          <button type="button" id="c-ed-close-x" style="border:none; background:transparent; font-size:20px; cursor:pointer; color:#64748b;">✕</button>
         </div>
 
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div style="display:flex; align-items:center; gap:8px;">
-            <label for="c-ed-date" style="font-size:13px; font-weight:800; color:#334155;">📅 면담 일자</label>
+            <label for="c-ed-date" style="font-size:13.5px; font-weight:800; color:#334155;">📅 면담 일자</label>
             <input type="date" id="c-ed-date" value="${escapeHtml(isEdit ? existingRecord.date : getTodayDateStr())}" style="padding:7px 11px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13.5px; font-weight:700;" />
           </div>
-          <div style="display:flex; align-items:center; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <input type="file" id="c-ed-file-input" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,image/*,application/pdf" style="display:none;" />
-            <button type="button" id="c-ed-attach-btn" style="padding:7px 12px; font-size:12.5px; font-weight:800; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:8px; cursor:pointer;">
-              📎 면담 인쇄물 첨부
+            <button type="button" id="c-ed-attach-btn" style="padding:7px 13px; font-size:13px; font-weight:800; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:8px; cursor:pointer;" title="이미지는 입력창 내부에 바로 띄워지며, PDF·문서는 하단에 첨부됩니다">
+              📎 파일 첨부
             </button>
-            <button type="button" id="c-ed-template-btn" style="padding:7px 12px; font-size:12.5px; font-weight:700; border-radius:8px; cursor:pointer;" title="제목 · 소제목 · 내용 3단계 기본 양식을 추가합니다">
-              📋 3단계 기본양식 넣기
+            <button type="button" id="c-ed-add-sketch-btn" style="padding:7px 13px; font-size:13px; font-weight:800; background:#f0fdf4; color:#15803d; border:1px solid #86efac; border-radius:8px; cursor:pointer;" title="입력창 내부에 펜과 도형을 자유롭게 그릴 수 있는 빈 그림판을 넣습니다">
+              🎨 빈 그림판 넣기
+            </button>
+            <button type="button" id="c-ed-template-btn" style="padding:7px 12px; font-size:12.5px; font-weight:700; border-radius:8px; cursor:pointer;">
+              📋 3단계 기본양식
             </button>
           </div>
         </div>
 
-        <!-- 3단계 서식 에디터 (제목 / 소제목 / 내용) -->
         <div class="counsel-editor-wrap">
+          <!-- 1줄: 텍스트 3단계 서식 바 -->
           <div class="counsel-fmt-toolbar">
+            <span style="font-size:11.5px; font-weight:800; color:#64748b; margin-right:2px;">글씨:</span>
             <button type="button" class="counsel-fmt-btn fmt-lvl-1 active" data-tier="c-fmt-h1" title="큰 제목 (21px · 아주 굵게)">제목</button>
             <button type="button" class="counsel-fmt-btn fmt-lvl-2" data-tier="c-fmt-h2" title="중간 소제목 (16.5px · 굵게)">소제목</button>
             <button type="button" class="counsel-fmt-btn fmt-lvl-3" data-tier="c-fmt-body" title="일반 본문 내용 (14.5px · 보통)">내용</button>
             <span style="width:1px; height:18px; background:#cbd5e1; margin:0 4px;"></span>
             <button type="button" class="counsel-fmt-btn" id="c-fmt-bold" title="선택한 글자 굵게 (Ctrl+B)"><strong>B</strong> 굵게</button>
-            <button type="button" class="counsel-fmt-btn" id="c-fmt-mark" title="선택한 글자 노란 형광펜 강조">🖍️ 강조</button>
+            <button type="button" class="counsel-fmt-btn" id="c-fmt-mark" title="선택한 글자 형광펜 강조">🖍️ 글자강조</button>
             <button type="button" class="counsel-fmt-btn" id="c-fmt-list" title="글머리 기호 목록">• 목록</button>
           </div>
+
+          <!-- 2줄: 이미지 · 그림판 위 펜 & 도형 그리기 도구 바 -->
+          <div class="counsel-draw-toolbar">
+            <span style="font-size:11.5px; font-weight:800; color:#475569; margin-right:2px;">이미지·그림판 펜/도형:</span>
+            <button type="button" class="counsel-fmt-btn active-draw" data-draw-tool="pen">🖊️ 펜</button>
+            <button type="button" class="counsel-fmt-btn" data-draw-tool="highlighter">🖍️ 형광펜</button>
+            <button type="button" class="counsel-fmt-btn" data-draw-tool="arrow">➡️ 화살표</button>
+            <button type="button" class="counsel-fmt-btn" data-draw-tool="line">📏 직선</button>
+            <button type="button" class="counsel-fmt-btn" data-draw-tool="rect">⬜ 사각형</button>
+            <button type="button" class="counsel-fmt-btn" data-draw-tool="circle">⭕ 원</button>
+            <button type="button" class="counsel-fmt-btn" data-draw-tool="eraser" title="그린 선만 지우며 원본 이미지는 지워지지 않습니다">🧽 지우개</button>
+
+            <span style="width:1px; height:18px; background:#cbd5e1; margin:0 4px;"></span>
+            <div style="display:inline-flex; align-items:center; gap:6px;">
+              <button type="button" class="counsel-color-dot active" data-draw-color="#ef4444" style="background:#ef4444;" title="빨강"></button>
+              <button type="button" class="counsel-color-dot" data-draw-color="#2563eb" style="background:#2563eb;" title="파랑"></button>
+              <button type="button" class="counsel-color-dot" data-draw-color="#0f172a" style="background:#0f172a;" title="검정"></button>
+              <button type="button" class="counsel-color-dot" data-draw-color="#16a34a" style="background:#16a34a;" title="초록"></button>
+              <button type="button" class="counsel-color-dot" data-draw-color="#f59e0b" style="background:#f59e0b;" title="주황"></button>
+            </div>
+
+            <span style="width:1px; height:18px; background:#cbd5e1; margin:0 4px;"></span>
+            <select id="c-draw-width-sel" style="padding:4px 8px; border-radius:6px; border:1px solid #cbd5e1; font-size:12px; font-weight:700; background:#ffffff;">
+              <option value="2">얇게</option>
+              <option value="4" selected>보통</option>
+              <option value="7">굵게</option>
+            </select>
+          </div>
+
           <div
             id="c-ed-rich"
             class="counsel-rich-editor"
             contenteditable="true"
             spellcheck="false"
-            data-placeholder="면담 제목과 내용을 입력하세요. 상단의 [제목] · [소제목] · [내용] 버튼으로 글씨 크기와 굵기를 나눌 수 있습니다."
+            data-placeholder="면담 내용을 입력하세요. [📎 파일 첨부]나 Ctrl+V로 이미지를 넣으면 이 창 안에 바로 띄워지며, 그 위에 펜과 도형으로 바로 그릴 수 있습니다."
           ></div>
         </div>
 
-        <!-- 첨부 인쇄물 목록 -->
+        <!-- 첨부 파일 목록 -->
         <div class="counsel-files-bar" id="c-ed-files-bar"></div>
 
-        <div class="modal-footer" style="margin-top:18px;">
+        <div class="modal-footer" style="margin-top:16px;">
           <button type="button" id="c-ed-cancel">취소</button>
-          <button type="button" class="btn-primary" id="c-ed-save" style="background:#2563eb; border-color:#1d4ed8; font-weight:800; padding:9px 20px;">
+          <button type="button" class="btn-primary" id="c-ed-save" style="background:#2563eb; border-color:#1d4ed8; font-weight:800; padding:10px 24px; font-size:14px;">
             🔐 암호화 저장
           </button>
         </div>
@@ -1212,6 +1656,214 @@
 
     editor.innerHTML = initialHtml;
 
+    // -----------------------------------------------------------------------
+    // 인라인 이미지 / 빈 그림판 보드 마운트 및 펜·도형 그리기 바인딩
+    // -----------------------------------------------------------------------
+    function mountEditableBoardElement(boardEl) {
+      const boardId = boardEl.getAttribute('data-board-id');
+      if (!boardId) return;
+      const attId = boardEl.getAttribute('data-att-id') || '';
+      const curSize = boardEl.getAttribute('data-size') || 'lg';
+
+      if (!draftBoards[boardId]) {
+        draftBoards[boardId] = { id: boardId, attId, size: curSize, strokes: [] };
+      }
+      const bObj = draftBoards[boardId];
+      if (!Array.isArray(bObj.strokes)) bObj.strokes = [];
+
+      boardEl.setAttribute('contenteditable', 'false');
+      boardEl.setAttribute('data-size', bObj.size || curSize);
+      boardEl.innerHTML = '';
+
+      const topbar = document.createElement('div');
+      topbar.className = 'c-board-topbar';
+      const titleText = attId
+        ? `🖼️ ${(draftFiles.find(f => f.id === attId)?.name) || '본문 이미지'} (위에서 바로 펜·도형 그리기 가능)`
+        : '🎨 그림판 (위에서 바로 펜·도형 그리기 가능)';
+
+      topbar.innerHTML = `
+        <span style="font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(titleText)}</span>
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          <button type="button" class="c-board-mini-btn" data-b-size="lg">크게</button>
+          <button type="button" class="c-board-mini-btn" data-b-size="md">중간</button>
+          <button type="button" class="c-board-mini-btn" data-b-size="sm">작게</button>
+          <button type="button" class="c-board-mini-btn" data-b-act="undo">↩ 되돌리기</button>
+          <button type="button" class="c-board-mini-btn" data-b-act="clear">🧹 그림지우기</button>
+          <button type="button" class="c-board-mini-btn danger" data-b-act="remove">✕ 본문에서 제거</button>
+        </div>
+      `;
+
+      const stage = document.createElement('div');
+      stage.className = 'c-board-stage';
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'c-board-stroke-canvas';
+
+      if (attId) {
+        const meta = draftFiles.find(f => f.id === attId);
+        const img = document.createElement('img');
+        img.className = 'c-board-bg-img';
+        img.alt = (meta && meta.name) || '이미지';
+        stage.appendChild(img);
+        stage.appendChild(canvas);
+        if (meta) {
+          getDecryptedImageObjectUrl(meta)
+            .then(url => {
+              if (!boardEl.isConnected) return;
+              img.onload = () => renderStrokesOnCanvas(canvas, bObj.strokes, null);
+              img.src = url;
+            })
+            .catch(() => {
+              stage.innerHTML = '<div style="padding:20px; color:#dc2626; font-size:13px;">이미지를 복호화할 수 없습니다.</div>';
+            });
+        }
+      } else {
+        const blank = document.createElement('div');
+        blank.className = 'c-board-blank-bg';
+        stage.appendChild(blank);
+        stage.appendChild(canvas);
+      }
+
+      boardEl.appendChild(topbar);
+      boardEl.appendChild(stage);
+
+      requestAnimationFrame(() => renderStrokesOnCanvas(canvas, bObj.strokes, null));
+
+      // 크기 조절 / 되돌리기 / 지우기 / 제거 버튼
+      topbar.querySelectorAll('[data-b-size]').forEach(sBtn => {
+        sBtn.addEventListener('mousedown', e => e.preventDefault());
+        sBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          const sz = sBtn.getAttribute('data-b-size') || 'lg';
+          bObj.size = sz;
+          boardEl.setAttribute('data-size', sz);
+          requestAnimationFrame(() => renderStrokesOnCanvas(canvas, bObj.strokes, null));
+        });
+      });
+
+      topbar.querySelector('[data-b-act="undo"]')?.addEventListener('click', e => {
+        e.stopPropagation();
+        if (bObj.strokes.length > 0) {
+          bObj.strokes.pop();
+          renderStrokesOnCanvas(canvas, bObj.strokes, null);
+        }
+      });
+
+      topbar.querySelector('[data-b-act="clear"]')?.addEventListener('click', e => {
+        e.stopPropagation();
+        if (bObj.strokes.length === 0) return;
+        if (!confirm('이 이미지/그림판 위에 그린 선과 도형을 모두 지우시겠습니까? (원본 이미지는 유지됩니다)')) return;
+        bObj.strokes = [];
+        renderStrokesOnCanvas(canvas, bObj.strokes, null);
+      });
+
+      topbar.querySelector('[data-b-act="remove"]')?.addEventListener('click', e => {
+        e.stopPropagation();
+        delete draftBoards[boardId];
+        boardEl.remove();
+        renderDraftFiles();
+      });
+
+      // 포인터(마우스 / 펜 / 터치) 드로잉 인터랙션
+      let drawingStroke = null;
+
+      function getNormalizedPt(ev) {
+        const r = canvas.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)));
+        const ny = Math.max(0, Math.min(1, (ev.clientY - r.top) / Math.max(1, r.height)));
+        return [Math.round(nx * 10000) / 10000, Math.round(ny * 10000) / 10000];
+      }
+
+      canvas.addEventListener('pointerdown', e => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        e.preventDefault();
+        e.stopPropagation();
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+        const p0 = getNormalizedPt(e);
+        drawingStroke = {
+          tool: drawState.tool,
+          color: drawState.color,
+          width: drawState.width,
+          pts: [p0]
+        };
+        renderStrokesOnCanvas(canvas, bObj.strokes, drawingStroke);
+      });
+
+      canvas.addEventListener('pointermove', e => {
+        if (!drawingStroke) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const pt = getNormalizedPt(e);
+
+        if (['line', 'arrow', 'rect', 'circle'].includes(drawingStroke.tool)) {
+          drawingStroke.pts = [drawingStroke.pts[0], pt];
+        } else {
+          const prev = drawingStroke.pts[drawingStroke.pts.length - 1];
+          const dx = pt[0] - prev[0];
+          const dy = pt[1] - prev[1];
+          if (dx * dx + dy * dy >= 0.000004) {
+            drawingStroke.pts.push(pt);
+          }
+        }
+        renderStrokesOnCanvas(canvas, bObj.strokes, drawingStroke);
+      });
+
+      const finishStroke = e => {
+        if (!drawingStroke) return;
+        e.preventDefault();
+        e.stopPropagation();
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        bObj.strokes.push(drawingStroke);
+        drawingStroke = null;
+        renderStrokesOnCanvas(canvas, bObj.strokes, null);
+      };
+
+      canvas.addEventListener('pointerup', finishStroke);
+      canvas.addEventListener('pointercancel', finishStroke);
+    }
+
+    function insertInlineBoardIntoEditor(attId) {
+      const boardId = 'brd_' + Date.now() + '_' + randomHex(3);
+      draftBoards[boardId] = {
+        id: boardId,
+        attId: attId || '',
+        size: 'lg',
+        strokes: []
+      };
+
+      const boardEl = document.createElement('div');
+      boardEl.className = 'c-inline-board';
+      boardEl.setAttribute('data-board-id', boardId);
+      if (attId) boardEl.setAttribute('data-att-id', attId);
+      boardEl.setAttribute('data-size', 'lg');
+
+      const trailingLine = document.createElement('div');
+      trailingLine.className = 'c-fmt-body';
+      trailingLine.innerHTML = '<br>';
+
+      // 현재 커서 블록 바로 뒤에 삽입 (커서가 에디터 밖이면 맨 아래에 삽입)
+      const blocks = getTopBlocksInSelection(editor);
+      const anchorBlk = blocks.length > 0 ? blocks[blocks.length - 1] : null;
+      if (anchorBlk && anchorBlk.parentNode === editor) {
+        anchorBlk.insertAdjacentElement('afterend', boardEl);
+        boardEl.insertAdjacentElement('afterend', trailingLine);
+      } else {
+        editor.appendChild(boardEl);
+        editor.appendChild(trailingLine);
+      }
+
+      mountEditableBoardElement(boardEl);
+      renderDraftFiles();
+      boardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // 기존 저장된 인라인 보드 복원
+    editor.querySelectorAll('.c-inline-board').forEach(el => mountEditableBoardElement(el));
+
+    // -----------------------------------------------------------------------
+    // 텍스트 서식 & 펜/도형 그리기 툴바 이벤트
+    // -----------------------------------------------------------------------
     const syncToolbarActiveTier = () => {
       const activeTier = detectActiveEditorTier(editor);
       backdrop.querySelectorAll('[data-tier]').forEach(btn => {
@@ -1219,11 +1871,10 @@
       });
     };
 
-    // 포커스 및 커서 위치 세팅
     setTimeout(() => {
       editor.focus();
       const first = editor.firstElementChild;
-      if (first && !isEdit) {
+      if (first && !isEdit && !first.classList.contains('c-inline-board')) {
         const r = document.createRange();
         r.setStart(first, 0);
         r.collapse(true);
@@ -1234,8 +1885,7 @@
       syncToolbarActiveTier();
     }, 40);
 
-    // 툴바 버튼 클릭 시 에디터 선택 영역 유지 (mousedown preventDefault)
-    backdrop.querySelectorAll('.counsel-fmt-btn').forEach(btn => {
+    backdrop.querySelectorAll('.counsel-fmt-btn, .counsel-color-dot').forEach(btn => {
       btn.addEventListener('mousedown', e => e.preventDefault());
     });
 
@@ -1247,6 +1897,41 @@
           syncToolbarActiveTier();
         }
       });
+    });
+
+    backdrop.querySelectorAll('[data-draw-tool]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.getAttribute('data-draw-tool') || 'pen';
+        drawState.tool = t;
+        backdrop.querySelectorAll('[data-draw-tool]').forEach(b => {
+          b.classList.toggle('active-draw', b.getAttribute('data-draw-tool') === t);
+        });
+      });
+    });
+
+    backdrop.querySelectorAll('[data-draw-color]').forEach(dot => {
+      dot.addEventListener('click', () => {
+        const col = dot.getAttribute('data-draw-color') || '#ef4444';
+        drawState.color = col;
+        // 지우개 상태에서 색상을 고르면 자연스럽게 펜으로 복귀
+        if (drawState.tool === 'eraser') {
+          drawState.tool = 'pen';
+          backdrop.querySelectorAll('[data-draw-tool]').forEach(b => {
+            b.classList.toggle('active-draw', b.getAttribute('data-draw-tool') === 'pen');
+          });
+        }
+        backdrop.querySelectorAll('[data-draw-color]').forEach(d => {
+          d.classList.toggle('active', d.getAttribute('data-draw-color') === col);
+        });
+      });
+    });
+
+    backdrop.querySelector('#c-draw-width-sel')?.addEventListener('change', e => {
+      drawState.width = Number(e.target.value) || 4;
+    });
+
+    backdrop.querySelector('#c-ed-add-sketch-btn')?.addEventListener('click', () => {
+      insertInlineBoardIntoEditor('');
     });
 
     backdrop.querySelector('#c-fmt-bold')?.addEventListener('click', () => {
@@ -1274,17 +1959,19 @@
       document.execCommand('insertUnorderedList', false, null);
     });
 
-    // 3단계 기본 양식 삽입
     backdrop.querySelector('#c-ed-template-btn')?.addEventListener('click', () => {
       const tpl = [
         `<div class="c-fmt-h1">${escapeHtml(memberName)} 정기 면담</div>`,
         '<div class="c-fmt-h2">1. 업무 현황 및 주요 이야기</div>',
         '<div class="c-fmt-body">내용을 입력하세요.</div>',
         '<div class="c-fmt-h2">2. 건의사항 및 향후 계획</div>',
+        '<div class="c-fmt-body">내용을 입력하세요.</div>',
+        '<div class="c-fmt-h2">3. 필요조치</div>',
         '<div class="c-fmt-body">내용을 입력하세요.</div>'
       ].join('');
+      const hasAnyBoard = !!editor.querySelector('.c-inline-board');
       const currentText = (editor.textContent || '').trim();
-      if (!currentText) {
+      if (!currentText && !hasAnyBoard) {
         editor.innerHTML = tpl;
       } else {
         editor.insertAdjacentHTML('beforeend', '<div class="c-fmt-body"><br></div>' + tpl);
@@ -1293,7 +1980,6 @@
       syncToolbarActiveTier();
     });
 
-    // 제목/소제목 줄에서 Enter 입력 시 다음 줄은 자연스럽게 [내용] 단계로 전환
     editor.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) {
         const tier = detectActiveEditorTier(editor);
@@ -1318,8 +2004,20 @@
       }
     });
 
-    // 외부 복사 붙여넣기 시 지저분한 외부 스타일 제거 후 깔끔한 [내용] 블록으로 삽입
+    // Ctrl+V 클립보드 이미지 붙여넣기 시 즉시 암호화 업로드 & 본문 내부 표시!
     editor.addEventListener('paste', e => {
+      const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
+      const imgFiles = items
+        .filter(it => it.kind === 'file' && (it.type || '').startsWith('image/'))
+        .map(it => it.getAsFile())
+        .filter(Boolean);
+
+      if (imgFiles.length > 0) {
+        e.preventDefault();
+        handleDraftFilesUpload(imgFiles);
+        return;
+      }
+
       e.preventDefault();
       const text = (e.clipboardData || window.clipboardData).getData('text/plain') || '';
       if (!text) return;
@@ -1336,37 +2034,56 @@
       editor.addEventListener(ev, syncToolbarActiveTier);
     });
 
-    // 모달 내 첨부 파일 렌더링 및 업로드 처리
+    // -----------------------------------------------------------------------
+    // 첨부 파일 목록 렌더링 & 파일 첨부(이미지 본문 자동 삽입)
+    // -----------------------------------------------------------------------
     function renderDraftFiles() {
       if (!filesBar) return;
       if (draftFiles.length === 0) {
         filesBar.innerHTML = `
           <span style="font-size:12px; color:#64748b;">
-            📎 면담 시 함께 본 인쇄물(PDF, 스캔 사진, 문서)이 있다면 상단 <strong>[📎 면담 인쇄물 첨부]</strong>를 누르거나 이 창에 끌어다 놓으세요.
+            📎 상단 <strong>[📎 파일 첨부]</strong>를 누르거나 파일을 이 창에 끌어다 놓으세요. (이미지는 입력창 안에 바로 띄워지며, PDF·문서는 여기에 첨부됩니다)
           </span>
         `;
         return;
       }
+
+      const inlineAttIds = new Set(
+        Array.from(editor.querySelectorAll('.c-inline-board'))
+          .map(el => el.getAttribute('data-att-id'))
+          .filter(Boolean)
+      );
+
       filesBar.innerHTML = draftFiles.map(f => {
         const isPdf = f.mime === 'application/pdf' || /\.pdf$/i.test(f.name);
         const isImg = (f.mime || '').startsWith('image/');
         const icon = isPdf ? '📄' : (isImg ? '🖼️' : '📎');
+        const canReinsert = isImg && !inlineAttIds.has(f.id);
         return `
           <div class="counsel-file-chip" data-draft-open="${escapeHtml(f.id)}" title="클릭하여 미리보기">
             <span>${icon}</span>
             <span>${escapeHtml(f.name)}</span>
             <span style="font-size:11px; color:#64748b;">(${formatFileSize(f.size)})</span>
-            <button type="button" class="counsel-file-del" data-draft-del="${escapeHtml(f.id)}" title="첨부 제거">✕</button>
+            ${canReinsert ? `<button type="button" class="c-board-mini-btn" data-draft-embed="${escapeHtml(f.id)}" style="margin-left:2px;">+ 본문에 띄우기</button>` : ''}
+            <button type="button" class="counsel-file-del" data-draft-del="${escapeHtml(f.id)}" title="첨부 파일 삭제">✕</button>
           </div>
         `;
       }).join('');
 
       filesBar.querySelectorAll('[data-draft-open]').forEach(chip => {
         chip.addEventListener('click', e => {
-          if (e.target.closest('[data-draft-del]')) return;
+          if (e.target.closest('[data-draft-del]') || e.target.closest('[data-draft-embed]')) return;
           const id = chip.getAttribute('data-draft-open');
           const att = draftFiles.find(x => x.id === id);
           if (att) openOrDownloadEncryptedFile(att);
+        });
+      });
+
+      filesBar.querySelectorAll('[data-draft-embed]').forEach(emBtn => {
+        emBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          const id = emBtn.getAttribute('data-draft-embed');
+          if (id) insertInlineBoardIntoEditor(id);
         });
       });
 
@@ -1377,6 +2094,14 @@
           const idx = draftFiles.findIndex(x => x.id === id);
           if (idx === -1) return;
           const [removed] = draftFiles.splice(idx, 1);
+
+          // 본문에 삽입되어 있던 해당 이미지 보드도 함께 정리
+          editor.querySelectorAll(`.c-inline-board[data-att-id="${id}"]`).forEach(el => {
+            const bId = el.getAttribute('data-board-id');
+            if (bId) delete draftBoards[bId];
+            el.remove();
+          });
+
           if (removed && removed.path) {
             if (newlyUploadedPaths.includes(removed.path)) {
               removeStoragePathsQuietly([removed.path]);
@@ -1396,7 +2121,7 @@
       const attachBtn = backdrop.querySelector('#c-ed-attach-btn');
       if (attachBtn) {
         attachBtn.disabled = true;
-        attachBtn.textContent = '⏳ 암호화 첨부 중...';
+        attachBtn.textContent = '⏳ 파일 첨부 중...';
       }
       if (saveBtn) saveBtn.disabled = true;
 
@@ -1405,15 +2130,21 @@
           const uploadedMeta = await encryptAndUploadSingleFile(f);
           draftFiles.push(uploadedMeta);
           newlyUploadedPaths.push(uploadedMeta.path);
-          renderDraftFiles();
+
+          // 이미지 파일은 즉시 입력창 본문 내부에 띄워서 바로 보며 펜/도형을 그릴 수 있게 처리!
+          if ((uploadedMeta.mime || '').startsWith('image/')) {
+            insertInlineBoardIntoEditor(uploadedMeta.id);
+          } else {
+            renderDraftFiles();
+          }
         }
       } catch (err) {
-        alert('인쇄물 첨부 오류: ' + (err.message || err));
+        alert('파일 첨부 오류: ' + (err.message || err));
       } finally {
         uploadingNow = false;
         if (attachBtn) {
           attachBtn.disabled = false;
-          attachBtn.textContent = '📎 면담 인쇄물 첨부';
+          attachBtn.textContent = '📎 파일 첨부';
         }
         if (saveBtn) saveBtn.disabled = false;
       }
@@ -1467,11 +2198,25 @@
       if (uploadingNow || !sessionKey || !recordsByMember) return;
 
       const dateVal = backdrop.querySelector('#c-ed-date').value || getTodayDateStr();
-      const cleanHtml = sanitizeRichHtml(editor.innerHTML);
-      const plainTxt = (editor.textContent || '').trim();
+      const cleanHtml = serializeEditorHtml(editor);
 
-      if (!plainTxt && draftFiles.length === 0) {
-        alert('면담 내용을 입력하거나 인쇄물을 첨부해 주세요.');
+      // 실제 본문에 남아있는 보드 데이터만 깔끔하게 보존
+      const activeBoards = {};
+      const tmpDoc = new DOMParser().parseFromString(`<div>${cleanHtml}</div>`, 'text/html');
+      const boardNodes = tmpDoc.querySelectorAll('.c-inline-board');
+      boardNodes.forEach(node => {
+        const bId = node.getAttribute('data-board-id');
+        if (bId && draftBoards[bId]) {
+          activeBoards[bId] = {
+            ...draftBoards[bId],
+            size: node.getAttribute('data-size') || draftBoards[bId].size || 'lg'
+          };
+        }
+      });
+
+      const plainTxt = (tmpDoc.body.textContent || '').trim();
+      if (!plainTxt && boardNodes.length === 0 && draftFiles.length === 0) {
+        alert('면담 내용을 입력하거나 파일을 첨부해 주세요.');
         editor.focus();
         return;
       }
@@ -1497,6 +2242,7 @@
             summaryTitle,
             html: cleanHtml || '<div class="c-fmt-body"><br></div>',
             files: draftFiles,
+            boards: activeBoards,
             updatedAt: nowIso
           };
         }
@@ -1508,6 +2254,7 @@
           summaryTitle,
           html: cleanHtml || '<div class="c-fmt-body"><br></div>',
           files: draftFiles,
+          boards: activeBoards,
           createdAt: nowIso,
           updatedAt: nowIso
         });
@@ -1606,7 +2353,7 @@
 
         await persistEncryptedVault();
         backdrop.remove();
-        alert('✅ 비밀번호가 변경되었으며 모든 면담 기록과 첨부 인쇄물 키가 새 암호키로 보호됩니다.');
+        alert('✅ 비밀번호가 변경되었으며 모든 면담 기록과 첨부 파일 키가 새 암호키로 보호됩니다.');
       } catch (err) {
         errEl.textContent = '⚠️ 현재 비밀번호가 일치하지 않습니다.';
         submitBtn.disabled = false;
