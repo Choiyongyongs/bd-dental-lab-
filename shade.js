@@ -43,7 +43,12 @@
     origWidth: 0,
     origHeight: 0,
 
-    // 원본 전체 해상도 캔버스 (내보내기용)
+    // 원본 기준 전체 해상도 캔버스 (90도 회전/반전 원본 보존)
+    baseFullCanvas: null,
+    basePreviewCanvas: null,
+    photoFineAngle: 0, // -45 ~ +45 미세 각도 회전
+
+    // 원본 전체 해상도 캔버스 (내보내기용 - 미세회전 반영)
     fullSourceCanvas: null,
     // 프리뷰 원본 캔버스 및 ImageData (실시간 보정용)
     previewOriginalCanvas: null,
@@ -70,9 +75,6 @@
 
     // 비교 기능
     holdingOriginal: false,
-    splitCompare: false,
-    splitRatio: 0.5, // 0.05 ~ 0.95
-    draggingSplit: false,
 
     // 뷰포트 줌/팬
     zoom: 1.0,
@@ -147,11 +149,17 @@
 
     // 포인터 이벤트 (마우스 & 터치 통합)
     canvas.addEventListener('pointerdown', onCanvasPointerDown);
+    canvas.addEventListener('contextmenu', e => {
+      if (state.hasImage) e.preventDefault();
+    });
+    viewport.addEventListener('contextmenu', e => {
+      if (state.hasImage) e.preventDefault();
+    });
     window.addEventListener('pointermove', onCanvasPointerMove);
     window.addEventListener('pointerup', onCanvasPointerUp);
     window.addEventListener('pointercancel', onCanvasPointerUp);
 
-    // 휠 줌
+    // 마우스 스크롤(휠) 확대/축소 (커서 위치 기준, 페이지 스크롤 방지)
     viewport.addEventListener('wheel', onViewportWheel, { passive: false });
 
     // 리사이즈 대응
@@ -237,39 +245,20 @@
         throw new Error('이미지 해상도를 읽을 수 없습니다.');
       }
 
+      state.baseFullCanvas = loadedCanvas;
       state.fullSourceCanvas = loadedCanvas;
+      state.photoFineAngle = 0;
       state.origWidth = loadedCanvas.width;
       state.origHeight = loadedCanvas.height;
       state.fileName = name;
       state.fileTypeLabel = typeLabel;
       state.hasImage = true;
 
-      // 고속 인터랙티브 프리뷰 버퍼 생성 (긴 변 최대 1600px)
-      const scale = Math.min(1, MAX_PREVIEW_DIM / Math.max(loadedCanvas.width, loadedCanvas.height));
-      const pw = Math.max(1, Math.round(loadedCanvas.width * scale));
-      const ph = Math.max(1, Math.round(loadedCanvas.height * scale));
-
-      const prevOrig = document.createElement('canvas');
-      prevOrig.width = pw;
-      prevOrig.height = ph;
-      const pCtx = prevOrig.getContext('2d', { willReadFrequently: true });
-      pCtx.imageSmoothingEnabled = true;
-      pCtx.imageSmoothingQuality = 'high';
-      pCtx.drawImage(loadedCanvas, 0, 0, pw, ph);
-
-      state.previewOriginalCanvas = prevOrig;
-      state.previewSourceData = pCtx.getImageData(0, 0, pw, ph);
-
-      const prevCal = document.createElement('canvas');
-      prevCal.width = pw;
-      prevCal.height = ph;
-      state.previewCalibratedCanvas = prevCal;
-      state.previewCalibratedData = prevCal.getContext('2d').createImageData(pw, ph);
+      rebuildPreviewFromBaseFull();
 
       // 상태 초기화 (새 사진 열 때)
       state.patches = [];
       state.activePatchId = null;
-      state.splitCompare = false;
       state.holdingOriginal = false;
       resetShadeAdjustments(false);
 
@@ -763,49 +752,6 @@
 
     if (state.holdingOriginal) {
       ctx.drawImage(state.previewOriginalCanvas, r.x, r.y, r.w, r.h);
-    } else if (state.splitCompare) {
-      const splitCanvasX = r.x + r.w * state.splitRatio;
-
-      // 좌측: 원본
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, splitCanvasX, canvas.height);
-      ctx.clip();
-      ctx.drawImage(state.previewOriginalCanvas, r.x, r.y, r.w, r.h);
-      ctx.restore();
-
-      // 우측: 보정본
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(splitCanvasX, 0, canvas.width - splitCanvasX, canvas.height);
-      ctx.clip();
-      ctx.drawImage(state.previewCalibratedCanvas, r.x, r.y, r.w, r.h);
-      ctx.restore();
-
-      // 분할선 및 핸들 그리기
-      ctx.save();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(splitCanvasX, 0);
-      ctx.lineTo(splitCanvasX, canvas.height);
-      ctx.stroke();
-
-      const handleY = canvas.height / 2;
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(splitCanvasX, handleY, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('◀▶', splitCanvasX, handleY);
-      ctx.restore();
     } else {
       ctx.drawImage(state.previewCalibratedCanvas, r.x, r.y, r.w, r.h);
     }
@@ -831,15 +777,6 @@
       ctx.setLineDash([6, 4]);
       ctx.strokeRect(x1, y1, bw, bh);
       ctx.restore();
-    }
-
-    // 분할 비교 라벨 표시
-    const leftBadge = document.getElementById('shade-split-left');
-    const rightBadge = document.getElementById('shade-split-right');
-    if (leftBadge && rightBadge) {
-      const showSplit = state.splitCompare && !state.holdingOriginal;
-      leftBadge.style.display = showSplit ? 'block' : 'none';
-      rightBadge.style.display = showSplit ? 'block' : 'none';
     }
   }
 
@@ -918,18 +855,8 @@
     const r = getImageDisplayRect();
     if (!r) return;
 
-    // 1. 좌우 분할 비교선 드래그 체크
-    if (state.splitCompare && !state.holdingOriginal) {
-      const splitX = r.x + r.w * state.splitRatio;
-      if (Math.abs(pt.x - splitX) <= 24) {
-        state.draggingSplit = true;
-        e.preventDefault();
-        return;
-      }
-    }
-
-    // 2. 가운데 버튼 또는 이동(팬) 모드
-    if (e.button === 1 || state.toolMode === 'pan') {
+    // 1. 우클릭(2) · 휠클릭(1) 또는 이동(팬) 모드 -> 어디서든 즉시 화면 드래그 이동
+    if (e.button === 1 || e.button === 2 || state.toolMode === 'pan') {
       state.isPanning = true;
       state.panStartX = pt.x;
       state.panStartY = pt.y;
@@ -982,13 +909,6 @@
     const r = getImageDisplayRect();
     if (!r) return;
 
-    if (state.draggingSplit) {
-      const ratio = (pt.x - r.x) / r.w;
-      state.splitRatio = Math.max(0.05, Math.min(0.95, ratio));
-      scheduleRender();
-      return;
-    }
-
     if (state.isPanning) {
       state.panX = state.panOriginX + (pt.x - state.panStartX);
       state.panY = state.panOriginY + (pt.y - state.panStartY);
@@ -1019,9 +939,6 @@
   }
 
   function onCanvasPointerUp() {
-    if (state.draggingSplit) {
-      state.draggingSplit = false;
-    }
     if (state.isPanning) {
       state.isPanning = false;
       const vp = document.getElementById('shade-viewport');
@@ -1062,8 +979,239 @@
   function onViewportWheel(e) {
     if (!state.hasImage) return;
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    setShadeZoom(state.zoom * factor);
+    e.stopPropagation();
+
+    const rawDelta = e.deltaY !== 0 ? e.deltaY : e.deltaX;
+    if (rawDelta === 0) return;
+
+    // 트랙패드 미세 스크롤과 일반 마우스 휠 모두 부드럽게 반응하도록 지수 스케일 적용
+    const clampedDelta = Math.max(-160, Math.min(160, rawDelta));
+    const factor = Math.exp(-clampedDelta * 0.0018);
+    const pt = clientToCanvasPoint(e.clientX, e.clientY);
+    zoomShadeAtPoint(state.zoom * factor, pt.x, pt.y);
+  }
+
+  function zoomShadeAtPoint(targetZoom, anchorCanvasX, anchorCanvasY) {
+    const canvas = document.getElementById('shade-main-canvas');
+    if (!canvas || !state.previewOriginalCanvas) return;
+
+    const oldRect = getImageDisplayRect();
+    const newZoom = Math.max(0.5, Math.min(12.0, targetZoom));
+
+    if (oldRect && oldRect.w > 0 && oldRect.h > 0) {
+      const cw = canvas.width;
+      const ch = canvas.height;
+      const iw = state.previewOriginalCanvas.width;
+      const ih = state.previewOriginalCanvas.height;
+      const baseScale = Math.min((cw - 24) / iw, (ch - 24) / ih);
+
+      // 마우스 커서가 가리키던 이미지 상의 정규화 위치 보존
+      const nx = Math.max(0, Math.min(1, (anchorCanvasX - oldRect.x) / oldRect.w));
+      const ny = Math.max(0, Math.min(1, (anchorCanvasY - oldRect.y) / oldRect.h));
+
+      const newW = iw * baseScale * newZoom;
+      const newH = ih * baseScale * newZoom;
+
+      if (newZoom <= 1.0) {
+        state.panX = 0;
+        state.panY = 0;
+      } else {
+        const newDrawX = anchorCanvasX - nx * newW;
+        const newDrawY = anchorCanvasY - ny * newH;
+        state.panX = newDrawX - (cw - newW) / 2;
+        state.panY = newDrawY - (ch - newH) / 2;
+      }
+    }
+
+    state.zoom = newZoom;
+    const label = document.getElementById('shade-zoom-label');
+    if (label) label.innerText = `${Math.round(state.zoom * 100)}%`;
+    scheduleRender();
+  }
+
+  // =========================================================================
+  // 사진 회전 (90° 좌/우, 상하/좌우 반전, 미세 기울기 회전)
+  // =========================================================================
+  function rebuildPreviewFromBaseFull() {
+    const base = state.baseFullCanvas;
+    if (!base) return;
+    state.origWidth = base.width;
+    state.origHeight = base.height;
+
+    const scale = Math.min(1, MAX_PREVIEW_DIM / Math.max(base.width, base.height));
+    const pw = Math.max(1, Math.round(base.width * scale));
+    const ph = Math.max(1, Math.round(base.height * scale));
+
+    const basePrev = document.createElement('canvas');
+    basePrev.width = pw;
+    basePrev.height = ph;
+    const bpCtx = basePrev.getContext('2d', { willReadFrequently: true });
+    bpCtx.imageSmoothingEnabled = true;
+    bpCtx.imageSmoothingQuality = 'high';
+    bpCtx.drawImage(base, 0, 0, pw, ph);
+    state.basePreviewCanvas = basePrev;
+
+    applyFineRotationToPreview();
+  }
+
+  function createFineRotatedCanvas(srcCanvas, angleDeg) {
+    const w = srcCanvas.width;
+    const h = srcCanvas.height;
+    const dst = document.createElement('canvas');
+    dst.width = w;
+    dst.height = h;
+    const ctx = dst.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#1c1f26';
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate((angleDeg * Math.PI) / 180);
+    ctx.drawImage(srcCanvas, -w / 2, -h / 2);
+    ctx.restore();
+    return dst;
+  }
+
+  function applyFineRotationToPreview() {
+    if (!state.basePreviewCanvas) return;
+    const angle = state.photoFineAngle || 0;
+    const prevOrig = Math.abs(angle) < 0.01
+      ? state.basePreviewCanvas
+      : createFineRotatedCanvas(state.basePreviewCanvas, angle);
+
+    const pw = prevOrig.width;
+    const ph = prevOrig.height;
+    const pCtx = prevOrig.getContext('2d', { willReadFrequently: true });
+
+    state.previewOriginalCanvas = prevOrig;
+    state.previewSourceData = pCtx.getImageData(0, 0, pw, ph);
+
+    if (!state.previewCalibratedCanvas || state.previewCalibratedCanvas.width !== pw || state.previewCalibratedCanvas.height !== ph) {
+      const prevCal = document.createElement('canvas');
+      prevCal.width = pw;
+      prevCal.height = ph;
+      state.previewCalibratedCanvas = prevCal;
+      state.previewCalibratedData = prevCal.getContext('2d').createImageData(pw, ph);
+    }
+    state.needsCalibration = true;
+  }
+
+  function rotateShadePhoto90(dir) {
+    if (!state.hasImage || !state.baseFullCanvas) return;
+    const src = state.baseFullCanvas;
+    const sw = src.width;
+    const sh = src.height;
+
+    const dst = document.createElement('canvas');
+    dst.width = sh;
+    dst.height = sw;
+    const ctx = dst.getContext('2d');
+
+    ctx.save();
+    if (dir > 0) {
+      // 시계 방향 90도 (우회전)
+      ctx.translate(sh, 0);
+      ctx.rotate(Math.PI / 2);
+    } else {
+      // 반시계 방향 90도 (좌회전)
+      ctx.translate(0, sw);
+      ctx.rotate(-Math.PI / 2);
+    }
+    ctx.drawImage(src, 0, 0);
+    ctx.restore();
+
+    state.baseFullCanvas = dst;
+    state.fullSourceCanvas = dst;
+
+    // 기존 복사된 치아 비교 조각 좌표도 회전 방향에 맞춰 변환
+    state.patches = state.patches.map(p => {
+      if (dir > 0) {
+        return {
+          ...p,
+          sx: 1 - (p.sy + p.sh),
+          sy: p.sx,
+          sw: p.sh,
+          sh: p.sw,
+          dx: 1 - p.dy,
+          dy: p.dx
+        };
+      } else {
+        return {
+          ...p,
+          sx: p.sy,
+          sy: 1 - (p.sx + p.sw),
+          sw: p.sh,
+          sh: p.sw,
+          dx: p.dy,
+          dy: 1 - p.dx
+        };
+      }
+    });
+
+    rebuildPreviewFromBaseFull();
+    updateFileMetaDisplay();
+    scheduleRender();
+    flashStatusPill(dir > 0 ? '↻ 사진을 오른쪽으로 90° 회전했습니다.' : '↺ 사진을 왼쪽으로 90° 회전했습니다.');
+  }
+
+  function flipShadePhoto(axis) {
+    if (!state.hasImage || !state.baseFullCanvas) return;
+    const src = state.baseFullCanvas;
+    const w = src.width;
+    const h = src.height;
+
+    const dst = document.createElement('canvas');
+    dst.width = w;
+    dst.height = h;
+    const ctx = dst.getContext('2d');
+
+    ctx.save();
+    if (axis === 'h') {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    } else {
+      ctx.translate(0, h);
+      ctx.scale(1, -1);
+    }
+    ctx.drawImage(src, 0, 0);
+    ctx.restore();
+
+    state.baseFullCanvas = dst;
+    state.fullSourceCanvas = dst;
+
+    state.patches = state.patches.map(p => {
+      if (axis === 'h') {
+        return {
+          ...p,
+          sx: 1 - (p.sx + p.sw),
+          dx: 1 - p.dx,
+          angleDeg: -(p.angleDeg || 0)
+        };
+      } else {
+        return {
+          ...p,
+          sy: 1 - (p.sy + p.sh),
+          dy: 1 - p.dy,
+          angleDeg: -(p.angleDeg || 0)
+        };
+      }
+    });
+
+    rebuildPreviewFromBaseFull();
+    updateShadeUIControls();
+    scheduleRender();
+    flashStatusPill(axis === 'h' ? '⇄ 사진을 좌우 반전했습니다.' : '⇅ 사진을 상하 반전했습니다.');
+  }
+
+  function updateShadePhotoFineAngle(deg) {
+    if (!state.hasImage) return;
+    const num = Number(deg);
+    if (isNaN(num)) return;
+    state.photoFineAngle = Math.max(-45, Math.min(45, num));
+    applyFineRotationToPreview();
+    updateShadeUIControls();
+    scheduleRender();
   }
 
   // =========================================================================
@@ -1121,13 +1269,6 @@
     scheduleRender();
   }
 
-  function toggleShadeSplitCompare() {
-    if (!state.hasImage) return;
-    state.splitCompare = !state.splitCompare;
-    updateShadeUIControls();
-    scheduleRender();
-  }
-
   function setHoldingOriginal(isHold) {
     if (!state.hasImage) return;
     state.holdingOriginal = !!isHold;
@@ -1144,7 +1285,12 @@
   }
 
   function setShadeZoom(newZoom) {
-    state.zoom = Math.max(0.5, Math.min(8.0, newZoom));
+    const canvas = document.getElementById('shade-main-canvas');
+    if (canvas && state.hasImage) {
+      zoomShadeAtPoint(newZoom, canvas.width / 2, canvas.height / 2);
+      return;
+    }
+    state.zoom = Math.max(0.5, Math.min(12.0, newZoom));
     if (state.zoom <= 1.01) {
       state.panX = 0;
       state.panY = 0;
@@ -1203,6 +1349,10 @@
     state.tint = 0;
     state.saturation = 0;
     state.isBW = false;
+    if (state.photoFineAngle !== 0) {
+      state.photoFineAngle = 0;
+      applyFineRotationToPreview();
+    }
     state.needsCalibration = true;
     if (doRender) {
       updateShadeUIControls();
@@ -1278,15 +1428,18 @@
     // UI 로딩 표시 후 다음 프레임에서 전체 해상도 처리
     setTimeout(() => {
       try {
-        const w = state.fullSourceCanvas.width;
-        const h = state.fullSourceCanvas.height;
+        const exportBase = (state.baseFullCanvas && Math.abs(state.photoFineAngle || 0) >= 0.01)
+          ? createFineRotatedCanvas(state.baseFullCanvas, state.photoFineAngle)
+          : (state.baseFullCanvas || state.fullSourceCanvas);
+        const w = exportBase.width;
+        const h = exportBase.height;
 
         const outCanvas = document.createElement('canvas');
         outCanvas.width = w;
         outCanvas.height = h;
         const outCtx = outCanvas.getContext('2d', { willReadFrequently: true });
 
-        const srcCtx = state.fullSourceCanvas.getContext('2d', { willReadFrequently: true });
+        const srcCtx = exportBase.getContext('2d', { willReadFrequently: true });
         const srcData = srcCtx.getImageData(0, 0, w, h);
         const dstData = outCtx.createImageData(w, h);
 
@@ -1376,6 +1529,9 @@
     setVal('shade-sat-slider', state.saturation);
     setTxt('shade-sat-val', `${state.saturation > 0 ? '+' : ''}${state.saturation}%`);
 
+    setVal('shade-photo-angle-slider', state.photoFineAngle || 0);
+    setTxt('shade-photo-angle-val', `${(state.photoFineAngle || 0) > 0 ? '+' : ''}${(state.photoFineAngle || 0).toFixed(1)}°`);
+
     // 그레이카드 WB 표시
     const swatch = document.getElementById('shade-wb-swatch');
     if (swatch) swatch.style.backgroundColor = state.wbSampleHex;
@@ -1391,13 +1547,11 @@
     const btnPatch = document.getElementById('btn-shade-tool-patch');
     const btnPan = document.getElementById('btn-shade-tool-pan');
     const btnBw = document.getElementById('btn-shade-toggle-bw');
-    const btnSplit = document.getElementById('btn-shade-toggle-split');
 
     if (btnWb) btnWb.classList.toggle('active-amber', state.toolMode === 'wb');
     if (btnPatch) btnPatch.classList.toggle('active-emerald', state.toolMode === 'patch');
     if (btnPan) btnPan.classList.toggle('active', state.toolMode === 'pan');
     if (btnBw) btnBw.classList.toggle('active-dark', state.isBW);
-    if (btnSplit) btnSplit.classList.toggle('active', state.splitCompare);
 
     // 조각 컨트롤 상태
     const patchPanel = document.getElementById('shade-patch-controls');
@@ -1412,7 +1566,17 @@
     setTxt('shade-patch-count', `${state.patches.length}개`);
 
     // 이미지 유무에 따른 버튼 활성화
-    ['btn-shade-export-png', 'btn-shade-export-jpg', 'btn-shade-hold-orig', 'btn-shade-toggle-split', 'btn-shade-save-preset'].forEach(id => {
+    [
+      'btn-shade-export-png',
+      'btn-shade-export-jpg',
+      'btn-shade-hold-orig',
+      'btn-shade-save-preset',
+      'btn-shade-rot-left',
+      'btn-shade-rot-right',
+      'btn-shade-flip-h',
+      'btn-shade-flip-v',
+      'shade-photo-angle-slider'
+    ].forEach(id => {
       const b = document.getElementById(id);
       if (b) b.disabled = !state.hasImage;
     });
@@ -1435,7 +1599,6 @@
   window.resetShadeWB = resetShadeWB;
   window.updateShadeParam = updateShadeParam;
   window.toggleShadeBW = toggleShadeBW;
-  window.toggleShadeSplitCompare = toggleShadeSplitCompare;
   window.setHoldingOriginal = setHoldingOriginal;
   window.setShadeZoom = setShadeZoom;
   window.fitImageToViewport = fitImageToViewport;
@@ -1447,4 +1610,7 @@
   window.saveShadeCalibrationPreset = saveShadeCalibrationPreset;
   window.applyShadeCalibrationPreset = applyShadeCalibrationPreset;
   window.exportShadeImage = exportShadeImage;
+  window.rotateShadePhoto90 = rotateShadePhoto90;
+  window.flipShadePhoto = flipShadePhoto;
+  window.updateShadePhotoFineAngle = updateShadePhotoFineAngle;
 })();

@@ -1002,11 +1002,11 @@
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <!-- UTIF.js for Nikon NEF/TIFF RAW fallback decoding -->
   <script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
-  <link rel="stylesheet" href="materials-lunch.css?v=1796584000000">
-  <link rel="stylesheet" href="shade.css?v=1796590000000">
-  <script src="materials.js?v=1796584000000"></script>
+  <link rel="stylesheet" href="materials-lunch.css?v=1797990000000">
+  <link rel="stylesheet" href="shade.css?v=1797991000000">
+  <script src="materials.js?v=1797990000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
-  <script src="shade.js?v=1796590000000"></script>
+  <script src="shade.js?v=1797991000000"></script>
 </head>
 <body>
 <div class="container">
@@ -1464,16 +1464,26 @@
             <button type="button" id="btn-shade-tool-patch" class="shade-tool-btn" onclick="setShadeToolMode('patch')" title="치아 부위를 드래그해 복사한 뒤 쉐이드 가이드 위로 이동해 비교">
               ✂️ 조각 복사·비교
             </button>
-            <button type="button" id="btn-shade-tool-pan" class="shade-tool-btn" onclick="setShadeToolMode('pan')" title="확대된 사진을 드래그하여 이동">
+            <button type="button" id="btn-shade-tool-pan" class="shade-tool-btn" onclick="setShadeToolMode('pan')" title="확대된 사진을 드래그하여 이동 (우클릭 드래그로도 즉시 이동 가능)">
               ✋ 화면 이동
+            </button>
+            <span style="width: 1px; height: 20px; background: #374151; margin: 0 2px;"></span>
+            <button type="button" id="btn-shade-rot-left" class="shade-tool-btn" onclick="rotateShadePhoto90(-1)" disabled title="사진 왼쪽으로 90° 회전">
+              ↺ 좌 90°
+            </button>
+            <button type="button" id="btn-shade-rot-right" class="shade-tool-btn" onclick="rotateShadePhoto90(1)" disabled title="사진 오른쪽으로 90° 회전">
+              ↻ 우 90°
+            </button>
+            <button type="button" id="btn-shade-flip-h" class="shade-tool-btn" onclick="flipShadePhoto('h')" disabled title="사진 좌우 반전 (미러 촬영용)">
+              ⇄ 좌우반전
+            </button>
+            <button type="button" id="btn-shade-flip-v" class="shade-tool-btn" onclick="flipShadePhoto('v')" disabled title="사진 상하 반전 (미러 촬영용)">
+              ⇅ 상하반전
             </button>
           </div>
           <div class="shade-tool-group">
             <button type="button" id="btn-shade-toggle-bw" class="shade-tool-btn" onclick="toggleShadeBW()" title="3D Master 명도(Value) 비교용 흑백 전환">
               ⬛ 흑백(명도)
-            </button>
-            <button type="button" id="btn-shade-toggle-split" class="shade-tool-btn" onclick="toggleShadeSplitCompare()" disabled title="좌측 원본 / 우측 보정본 좌우 분할 비교">
-              ◫ 분할 비교
             </button>
             <button type="button" id="btn-shade-hold-orig" class="shade-tool-btn" disabled
                     onpointerdown="setHoldingOriginal(true)"
@@ -1499,13 +1509,11 @@
           </div>
 
           <div id="shade-status-pill" class="shade-status-pill"></div>
-          <div id="shade-split-left" class="shade-split-badge-left">원본</div>
-          <div id="shade-split-right" class="shade-split-badge-right">보정본</div>
 
           <div class="shade-zoom-bar">
-            <button type="button" onclick="setShadeZoom(Math.max(0.5, (parseFloat(document.getElementById('shade-zoom-label').innerText)/100 || 1) / 1.25))" title="축소">－</button>
-            <span id="shade-zoom-label" class="shade-zoom-label">100%</span>
-            <button type="button" onclick="setShadeZoom(Math.min(8, (parseFloat(document.getElementById('shade-zoom-label').innerText)/100 || 1) * 1.25))" title="확대">＋</button>
+            <button type="button" onclick="setShadeZoom(Math.max(0.5, (parseFloat(document.getElementById('shade-zoom-label').innerText)/100 || 1) / 1.25))" title="축소 (마우스 휠 아래로)">－</button>
+            <span id="shade-zoom-label" class="shade-zoom-label" onclick="fitImageToViewport()" style="cursor: pointer;" title="클릭 시 100% 화면 맞춤">100%</span>
+            <button type="button" onclick="setShadeZoom(Math.min(12, (parseFloat(document.getElementById('shade-zoom-label').innerText)/100 || 1) * 1.25))" title="확대 (마우스 휠 위로)">＋</button>
             <button type="button" onclick="fitImageToViewport()" title="화면에 맞춤">맞춤</button>
           </div>
 
@@ -1516,7 +1524,7 @@
         </div>
 
         <div class="shade-bottom-hint">
-          <span>💡 <strong>팁</strong>: 마우스 휠 확대/축소 · <strong>Space</strong> 꾹 누르면 원본 비교 · <strong>조각 클릭 후 Delete 키</strong>로 조각 삭제</span>
+          <span>💡 <strong>팁</strong>: <strong>마우스 휠 스크롤</strong>로 커서 위치 확대/축소 · <strong>우클릭 드래그</strong>로 화면 이동 · <strong>Space</strong> 꾹 누르면 원본 비교 · <strong>조각 클릭 후 Delete 키</strong>로 조각 삭제</span>
           <span style="color: #64748b;">Nikon Z50 · 2th Gray Card · 3D Master</span>
         </div>
       </div>
@@ -1585,6 +1593,14 @@
               <span id="shade-sat-val" class="shade-slider-val" onclick="updateShadeParam('saturation', 0)" title="클릭 시 0%로 초기화">0%</span>
             </div>
             <input type="range" id="shade-sat-slider" class="shade-range sat-gradient" min="-100" max="100" step="1" value="0" oninput="updateShadeParam('saturation', this.value)" />
+          </div>
+
+          <div class="shade-slider-row">
+            <div class="shade-slider-header">
+              <span>📐 사진 미세 회전 (기울기)</span>
+              <span id="shade-photo-angle-val" class="shade-slider-val" onclick="updateShadePhotoFineAngle(0)" title="클릭 시 0.0°로 초기화">0.0°</span>
+            </div>
+            <input type="range" id="shade-photo-angle-slider" class="shade-range" min="-45" max="45" step="0.5" value="0" disabled oninput="updateShadePhotoFineAngle(this.value)" />
           </div>
         </div>
 
@@ -7175,6 +7191,7 @@
   enableHorizontalWheelScroll('ot-member-summary-cards');
   if (typeof initMaterialsModule === 'function') initMaterialsModule();
   if (typeof initEquipmentModule === 'function') initEquipmentModule();
+  if (typeof initShadeModule === 'function') initShadeModule();
 
   // 새로고침 시 마지막으로 보고 있던 탭(재료·장비·보정·컨펌 등) 자동 복원
   (function restoreActiveTabOnLoad() {
