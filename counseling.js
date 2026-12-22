@@ -1353,7 +1353,25 @@
     root.querySelector('#btn-counsel-lock')?.addEventListener('click', () => lockCounselingTab());
   }
 
-  // 외부 JSON(예: 노션 추출본) 일괄 암호화 가져오기 (중복 ID 자동 건너뛰기)
+  // dataUrl -> File 변환 헬퍼
+  function dataUrlToFile(dataUrl, fileName, fallbackMime) {
+    const parts = String(dataUrl || '').split(',');
+    if (parts.length < 2) throw new Error('잘못된 이미지 데이터입니다.');
+    const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+    const mime = (mimeMatch && mimeMatch[1]) || fallbackMime || 'image/png';
+    const bytes = b64ToBytes(parts[1]);
+    return new File([bytes], fileName || 'image.png', { type: mime });
+  }
+
+  // 기존 HTML에서 노션 이미지 안내 문구 제거
+  function stripNotionImagePlaceholderNote(htmlStr) {
+    return String(htmlStr || '').replace(
+      /<div class="c-fmt-body"><strong>\[참고\]<\/strong>\s*노션 원본에 업무 보고서 이미지 \d+장이 첨부되어 있습니다\.[^<]*<\/div>/g,
+      ''
+    );
+  }
+
+  // 외부 JSON(예: 노션 추출본 + embeddedImages) 일괄 암호화 가져오기 (중복 ID 자동 병합/이미지 상단 삽입)
   async function handleImportCounselingJson(file, root) {
     if (!sessionKey || !recordsByMember) return;
     resetIdleTimer();
@@ -1365,6 +1383,9 @@
       '정서영': '서영', '서영': '서영',
       '김찬유': '찬유', '찬유': '찬유'
     };
+
+    const importBtn = root.querySelector('#btn-counsel-import-json');
+    const origBtnText = importBtn ? importBtn.textContent : '';
 
     try {
       const rawText = await file.text();
@@ -1378,54 +1399,144 @@
         return;
       }
 
-      let addedCount = 0;
-      let skippedCount = 0;
-
+      // 전체 업로드 대상 이미지 수 계산 (진행률 표시용)
+      let totalImagesToUpload = 0;
       Object.keys(srcMap).forEach(rawMember => {
         const member = nameAlias[String(rawMember || '').trim()] || String(rawMember || '').trim();
         if (!COUNSEL_MEMBERS.includes(member) || !Array.isArray(srcMap[rawMember])) return;
+        const existingList = Array.isArray(recordsByMember[member]) ? recordsByMember[member] : [];
+        srcMap[rawMember].forEach(item => {
+          if (!item || !Array.isArray(item.embeddedImages) || item.embeddedImages.length === 0) return;
+          const existing = existingList.find(r => r.id === item.id);
+          if (!existing || !Array.isArray(existing.files) || existing.files.length === 0) {
+            totalImagesToUpload += item.embeddedImages.length;
+          }
+        });
+      });
+
+      let uploadedImgCount = 0;
+      let addedCount = 0;
+      let updatedImgCount = 0;
+      let skippedCount = 0;
+
+      if (importBtn) {
+        importBtn.disabled = true;
+        importBtn.textContent = totalImagesToUpload > 0
+          ? `⏳ 이미지 암호화 업로드 (0/${totalImagesToUpload})...`
+          : '⏳ 데이터 암호화 중...';
+      }
+
+      const uploadEmbeddedList = async (embeddedImages) => {
+        const newFiles = [];
+        const newBoards = {};
+        const boardHtmlParts = [];
+
+        for (const emb of embeddedImages) {
+          if (!emb || !emb.dataUrl) continue;
+          const imgFile = dataUrlToFile(emb.dataUrl, emb.name || 'image.png', emb.mime || 'image/png');
+          const uploadedMeta = await encryptAndUploadSingleFile(imgFile);
+          newFiles.push(uploadedMeta);
+
+          const boardId = 'brd_' + Date.now() + '_' + randomHex(3);
+          newBoards[boardId] = {
+            id: boardId,
+            attId: uploadedMeta.id,
+            size: 'lg',
+            strokes: []
+          };
+          boardHtmlParts.push(
+            `<div class="c-inline-board" data-board-id="${boardId}" data-att-id="${uploadedMeta.id}" data-size="lg"></div>`
+          );
+
+          uploadedImgCount++;
+          if (importBtn && totalImagesToUpload > 0) {
+            importBtn.textContent = `⏳ 이미지 암호화 업로드 (${uploadedImgCount}/${totalImagesToUpload})...`;
+          }
+        }
+
+        return { newFiles, newBoards, topBoardsHtml: boardHtmlParts.join('') };
+      };
+
+      for (const rawMember of Object.keys(srcMap)) {
+        const member = nameAlias[String(rawMember || '').trim()] || String(rawMember || '').trim();
+        if (!COUNSEL_MEMBERS.includes(member) || !Array.isArray(srcMap[rawMember])) continue;
         if (!Array.isArray(recordsByMember[member])) recordsByMember[member] = [];
 
-        const existingIds = new Set(recordsByMember[member].map(r => r.id));
-
-        srcMap[rawMember].forEach(item => {
-          if (!item || typeof item !== 'object') return;
+        for (const item of srcMap[rawMember]) {
+          if (!item || typeof item !== 'object') continue;
           const recId = String(item.id || `imp_${Date.now()}_${randomHex(4)}`);
-          if (existingIds.has(recId)) {
-            skippedCount++;
-            return;
+          const existing = recordsByMember[member].find(r => r.id === recId);
+          const embeddedList = Array.isArray(item.embeddedImages) ? item.embeddedImages : [];
+
+          if (existing) {
+            // 이미 등록된 기록에 이미지가 아직 없고 JSON에 이미지가 포함되어 있으면 최상단에 이미지 추가 (중복 생성 방지)
+            const hasFilesAlready = Array.isArray(existing.files) && existing.files.length > 0;
+            if (!hasFilesAlready && embeddedList.length > 0) {
+              const { newFiles, newBoards, topBoardsHtml } = await uploadEmbeddedList(embeddedList);
+              const cleanedOldHtml = stripNotionImagePlaceholderNote(existing.html || '');
+              existing.html = sanitizeRichHtml(topBoardsHtml + cleanedOldHtml);
+              existing.files = newFiles;
+              existing.boards = { ...(existing.boards || {}), ...newBoards };
+              existing.updatedAt = new Date().toISOString();
+              updatedImgCount++;
+            } else {
+              skippedCount++;
+            }
+            continue;
           }
-          const cleanHtml = sanitizeRichHtml(item.html || '');
+
+          let cleanHtml = sanitizeRichHtml(stripNotionImagePlaceholderNote(item.html || ''));
+          let recFiles = Array.isArray(item.files) ? item.files.filter(f => f && f.id && f.path && f.fek && f.iv) : [];
+          let recBoards = (item.boards && typeof item.boards === 'object') ? { ...item.boards } : {};
+
+          if (embeddedList.length > 0) {
+            const { newFiles, newBoards, topBoardsHtml } = await uploadEmbeddedList(embeddedList);
+            recFiles = [...newFiles, ...recFiles];
+            recBoards = { ...recBoards, ...newBoards };
+            cleanHtml = sanitizeRichHtml(topBoardsHtml + cleanHtml);
+          }
+
           recordsByMember[member].push({
             id: recId,
             date: String(item.date || getTodayDateStr()),
             summaryTitle: String(item.summaryTitle || extractSummaryTitleFromHtml(cleanHtml)),
             html: cleanHtml || '<div class="c-fmt-body"><br></div>',
-            files: Array.isArray(item.files) ? item.files.filter(f => f && f.id && f.path && f.fek && f.iv) : [],
-            boards: (item.boards && typeof item.boards === 'object') ? item.boards : {},
+            files: recFiles,
+            boards: recBoards,
             createdAt: item.createdAt || new Date().toISOString(),
             updatedAt: item.updatedAt || new Date().toISOString()
           });
-          existingIds.add(recId);
           addedCount++;
-        });
-      });
+        }
+      }
 
-      if (addedCount === 0) {
-        alert(`추가할 새로운 면담 기록이 없습니다.\n(이미 등록된 중복 건: ${skippedCount}건)`);
+      if (addedCount === 0 && updatedImgCount === 0) {
+        alert(`추가하거나 업데이트할 새로운 면담 기록이 없습니다.\n(이미 등록된 중복 건: ${skippedCount}건)`);
         return;
       }
 
+      if (importBtn) importBtn.textContent = '🔐 최종 암호화 저장 중...';
       await persistEncryptedVault();
+      expandedRecordIds.clear();
       renderUnlockedView(root);
+
+      const parts = [];
+      if (addedCount > 0) parts.push(`신규 등록 ${addedCount}건`);
+      if (updatedImgCount > 0) parts.push(`기존 기록에 상단 이미지 추가 ${updatedImgCount}건`);
+      if (uploadedImgCount > 0) parts.push(`암호화 이미지 ${uploadedImgCount}장`);
+      if (skippedCount > 0) parts.push(`중복 건너뜀 ${skippedCount}건`);
+
       alert(
-        `✅ 노션 면담 기록 ${addedCount}건을 암호화하여 Supabase에 저장했습니다!` +
-        (skippedCount > 0 ? `\n(중복으로 건너뛴 건: ${skippedCount}건)` : '') +
-        `\n\n보안을 위해 PC에 남아있는 가져오기 JSON 파일은 삭제해 주세요.`
+        `✅ 노션 면담 데이터 가져오기 완료!\n(${parts.join(' · ')})\n\n보안을 위해 PC에 남아있는 가져오기 JSON 파일은 삭제해 주세요.`
       );
     } catch (err) {
       console.error('[Counseling] JSON import error:', err);
       alert('가져오기 처리 중 오류가 발생했습니다: ' + (err.message || err));
+    } finally {
+      if (importBtn && importBtn.isConnected) {
+        importBtn.disabled = false;
+        importBtn.textContent = origBtnText || '📥 데이터 가져오기';
+      }
     }
   }
 
