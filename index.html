@@ -1004,11 +1004,11 @@
   <script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
   <link rel="stylesheet" href="materials-lunch.css?v=1797990000000">
   <link rel="stylesheet" href="shade.css?v=1797991000000">
-  <link rel="stylesheet" href="counseling.css?v=1797995000000">
+  <link rel="stylesheet" href="counseling.css?v=1797996000000">
   <script src="materials.js?v=1797990000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
   <script src="shade.js?v=1797991000000"></script>
-  <script src="counseling.js?v=1797995000000"></script>
+  <script src="counseling.js?v=1797996000000"></script>
 </head>
 <body>
 <div class="container">
@@ -1803,21 +1803,21 @@
     <div style="width: 50px; height: 50px; background: #eef2ff; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px auto; font-size: 26px;">🔒</div>
     <h3 style="margin: 0 0 6px 0; font-size: 18px; color: #0f172a;">관리자 인증</h3>
     <p style="font-size: 13px; color: #64748b; margin: 0 0 18px 0; line-height: 1.4;">
-      관리자 전용 설정 메뉴입니다.<br>비밀번호 4자리를 입력해주세요.
+      관리자 전용 설정 메뉴입니다.<br>비밀번호를 입력해주세요.
     </p>
     <div style="margin-bottom: 6px;">
       <input type="password" id="admin-auth-password-input" 
-             placeholder="••••" 
-             maxlength="10"
-             autocomplete="off"
-             style="width: 100%; padding: 10px 14px; font-size: 20px; border: 1.5px solid #cbd5e1; border-radius: 8px; text-align: center; letter-spacing: 6px; outline: none; box-sizing: border-box;"
+             placeholder="비밀번호 입력" 
+             maxlength="32"
+             autocomplete="new-password"
+             style="width: 100%; padding: 10px 14px; font-size: 18px; border: 1.5px solid #cbd5e1; border-radius: 8px; text-align: center; letter-spacing: 4px; outline: none; box-sizing: border-box;"
              onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitAdminAuth(); }" 
              oninput="document.getElementById('admin-auth-error-msg').style.display='none';" />
       <div id="admin-auth-error-msg" style="color: #ef4444; font-size: 12.5px; font-weight: 700; margin-top: 8px; display: none;">⚠️ 비밀번호가 일치하지 않습니다.</div>
     </div>
     <div class="modal-footer" style="justify-content: center; gap: 10px; margin-top: 20px;">
       <button type="button" onclick="closeAdminAuthModal()" style="min-width: 85px; padding: 8px 16px; justify-content: center; text-align: center;">취소</button>
-      <button type="button" class="btn-primary" onclick="submitAdminAuth()" style="min-width: 85px; padding: 8px 18px; background: #4f46e5; border-color: #4338ca; justify-content: center; text-align: center;">확인</button>
+      <button type="button" id="admin-auth-submit-btn" class="btn-primary" onclick="submitAdminAuth()" style="min-width: 85px; padding: 8px 18px; background: #4f46e5; border-color: #4338ca; justify-content: center; text-align: center;">확인</button>
     </div>
   </div>
 </div>
@@ -6835,49 +6835,81 @@
   }
 
   /* =========================================================================
-     9. 관리자 인증 및 조 설정 모달 처리
+     9. 관리자 인증 및 조 설정 모달 처리 (PBKDF2-SHA-512 + AES-256-GCM 암호화 검증 연동)
      ========================================================================= */
-  const ADMIN_PASSWORD = '7424';
-  let pendingAdminCallback = null;
+  const { requestAdminAuth, closeAdminAuthModal, submitAdminAuth } = (function () {
+    let pendingAdminCallback = null;
+    let isChecking = false;
 
-  function requestAdminAuth(onSuccess) {
-    pendingAdminCallback = onSuccess;
-    const modal = document.getElementById('admin-auth-modal');
-    const input = document.getElementById('admin-auth-password-input');
-    const errMsg = document.getElementById('admin-auth-error-msg');
-    if (input) input.value = '';
-    if (errMsg) errMsg.style.display = 'none';
-    if (modal) modal.classList.add('active');
-    setTimeout(() => {
-      if (input) input.focus();
-    }, 120);
-  }
+    function reqAuth(onSuccess) {
+      pendingAdminCallback = typeof onSuccess === 'function' ? onSuccess : null;
+      const modal = document.getElementById('admin-auth-modal');
+      const input = document.getElementById('admin-auth-password-input');
+      const errMsg = document.getElementById('admin-auth-error-msg');
+      if (input) input.value = '';
+      if (errMsg) errMsg.style.display = 'none';
+      if (modal) modal.classList.add('active');
+      setTimeout(() => {
+        if (input) input.focus();
+      }, 120);
+    }
 
-  function closeAdminAuthModal() {
-    pendingAdminCallback = null;
-    const modal = document.getElementById('admin-auth-modal');
-    if (modal) modal.classList.remove('active');
-  }
+    function closeAuth() {
+      pendingAdminCallback = null;
+      const modal = document.getElementById('admin-auth-modal');
+      if (modal) modal.classList.remove('active');
+    }
 
-  function submitAdminAuth() {
-    const input = document.getElementById('admin-auth-password-input');
-    const errMsg = document.getElementById('admin-auth-error-msg');
-    const entered = input ? input.value.trim() : '';
+    async function submitAuth() {
+      if (isChecking) return;
+      const input = document.getElementById('admin-auth-password-input');
+      const errMsg = document.getElementById('admin-auth-error-msg');
+      const submitBtn = document.getElementById('admin-auth-submit-btn');
+      const entered = input ? input.value : '';
 
-    if (entered === ADMIN_PASSWORD) {
-      const cb = pendingAdminCallback;
-      closeAdminAuthModal();
-      if (cb && typeof cb === 'function') {
-        cb();
+      if (typeof window.verifyAdminPasscode !== 'function') {
+        if (errMsg) {
+          errMsg.textContent = '⚠️ 보안 모듈 로딩 중입니다. 잠시 후 다시 시도해 주세요.';
+          errMsg.style.display = 'block';
+        }
+        return;
       }
-    } else {
-      if (errMsg) errMsg.style.display = 'block';
-      if (input) {
-        input.value = '';
-        input.focus();
+
+      isChecking = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '확인 중...';
+      }
+
+      try {
+        const res = await window.verifyAdminPasscode(entered);
+        if (input) input.value = '';
+        if (res && res.ok) {
+          const cb = pendingAdminCallback;
+          closeAuth();
+          if (cb) cb();
+        } else {
+          if (errMsg) {
+            errMsg.textContent = (res && res.message) || '⚠️ 비밀번호가 일치하지 않습니다.';
+            errMsg.style.display = 'block';
+          }
+          if (input) input.focus();
+        }
+      } finally {
+        isChecking = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '확인';
+        }
       }
     }
-  }
+
+    return {
+      requestAdminAuth: reqAuth,
+      closeAdminAuthModal: closeAuth,
+      submitAdminAuth: submitAuth
+    };
+  })();
 
   function openSettingsModal() {
     requestAdminAuth(() => {

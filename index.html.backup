@@ -5236,7 +5236,7 @@
   /* =========================================================================
      9. 관리자 인증 및 조 설정 모달 처리
      ========================================================================= */
-  const ADMIN_PASSWORD = '7424';
+  const ADMIN_PASSWORD = null;
   let pendingAdminCallback = null;
 
   function requestAdminAuth(onSuccess) {
