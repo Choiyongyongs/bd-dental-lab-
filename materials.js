@@ -245,15 +245,17 @@ function getMaterialOrderStatsMap() {
     });
   });
 
-  // 2) 입고 확인용 저장된 발주 목록
+  // 2) 입고 확인용 저장된 발주 목록 (부분 입고 정리 시에도 최초 주문 수량 originalQuantity 보존)
   (materialSavedHistory || []).forEach(batch => {
     const batchDate = batch.savedAt || '';
     (batch.items || []).forEach((it, idx) => {
       const recId = it.id || `${batch.id}_${idx}`;
+      const statQty = Math.max(1, Number(it.originalQuantity) || Number(it.quantity) || 1);
+      const prev = uniqueOrders.get(recId);
       uniqueOrders.set(recId, {
         id: recId,
         name: it.name,
-        quantity: Math.max(1, Number(it.quantity) || 1),
+        quantity: prev ? Math.max(prev.quantity, statQty) : statQty,
         dateStr: it.createdAt || batchDate
       });
     });
@@ -312,12 +314,14 @@ function archiveOrdersToStatsLog(ordersToArchive) {
   const byId = new Map(materialOrderStatsLog.map(r => [r.id, r]));
   ordersToArchive.forEach(ord => {
     if (!ord || !ord.id) return;
+    const statQty = Math.max(1, Number(ord.originalQuantity) || Number(ord.quantity) || 1);
+    const prev = byId.get(ord.id);
     byId.set(ord.id, {
       id: ord.id,
       itemId: ord.itemId || '',
       name: ord.name,
       category: normalizeMaterialCategory(ord.category || ord.supplier),
-      quantity: Math.max(1, Number(ord.quantity) || 1),
+      quantity: prev ? Math.max(Number(prev.quantity) || 1, statQty) : statQty,
       createdAt: ord.createdAt || new Date().toISOString()
     });
   });
@@ -1306,6 +1310,7 @@ function saveCurrentMaterialOrderToCheckList() {
     supplierFilter: materialSupplierFilter === 'ALL' ? '전체 발주' : materialSupplierFilter,
     items: targetItems.map(ord => {
       const cat = normalizeMaterialCategory(ord.category || ord.supplier);
+      const qty = Math.max(1, Math.floor(Number(ord.quantity) || 1));
       return {
         id: ord.id,
         itemId: ord.itemId || '',
@@ -1313,7 +1318,9 @@ function saveCurrentMaterialOrderToCheckList() {
         category: cat,
         supplier: cat,
         urgency: ord.urgency || 'regular',
-        quantity: ord.quantity || 1,
+        quantity: qty,
+        originalQuantity: qty,
+        receivedQty: 0,
         createdAt: ord.createdAt || nowIso,
         received: false
       };
@@ -1378,6 +1385,34 @@ function toggleAllSavedBatchesCollapse() {
   renderMaterialSavedHistory();
 }
 
+// 저장된 입고확인 항목의 수량 상태(총수량 / 도착수량 / 미입고 잔여수량) 계산 헬퍼
+function getSavedItemQtyState(it) {
+  const totalQty = Math.max(1, Math.floor(Number(it && it.quantity) || 1));
+  let receivedQty = 0;
+  if (it && typeof it.receivedQty === 'number' && !isNaN(it.receivedQty)) {
+    receivedQty = Math.max(0, Math.min(totalQty, Math.floor(it.receivedQty)));
+  } else if (it && it.received) {
+    receivedQty = totalQty;
+  }
+  // 만약 legacy received 플래그가 true인데 receivedQty 필드가 아직 없었던 경우 동기화
+  const remainQty = Math.max(0, totalQty - receivedQty);
+  const isFull = receivedQty >= totalQty;
+  const isPartial = receivedQty > 0 && receivedQty < totalQty;
+  return { totalQty, receivedQty, remainQty, isFull, isPartial };
+}
+
+function applySavedItemReceivedQty(it, nextReceivedQty) {
+  if (!it) return;
+  const totalQty = Math.max(1, Math.floor(Number(it.quantity) || 1));
+  if (!it.originalQuantity) {
+    it.originalQuantity = totalQty;
+  }
+  const clamped = Math.max(0, Math.min(totalQty, Math.floor(Number(nextReceivedQty) || 0)));
+  it.quantity = totalQty;
+  it.receivedQty = clamped;
+  it.received = clamped >= totalQty;
+}
+
 function renderMaterialSavedHistory() {
   const container = document.getElementById('material-saved-history-container');
   const badge = document.getElementById('mat-saved-history-badge');
@@ -1402,7 +1437,7 @@ function renderMaterialSavedHistory() {
   if (list.length === 0) {
     container.innerHTML = `
       <div style="text-align: center; padding: 24px 10px; color: #94a3b8; font-size: 13px;">
-        💾 상단의 <strong>[선택목록저장(입고체크용)]</strong> 버튼을 누르면 선택한 발주 품목이 이곳에 저장되어 입고 여부를 하나씩 체크할 수 있습니다.
+        💾 상단의 <strong>[선택목록저장(입고체크용)]</strong> 버튼을 누르면 선택한 발주 품목이 이곳에 저장되어 도착한 수량만큼 체크할 수 있습니다.
       </div>
     `;
     return;
@@ -1411,14 +1446,33 @@ function renderMaterialSavedHistory() {
   container.innerHTML = list.map(batch => {
     const items = Array.isArray(batch.items) ? batch.items : [];
     const totalCnt = items.length;
-    const receivedCnt = items.filter(it => it.received).length;
-    const allReceived = totalCnt > 0 && receivedCnt === totalCnt;
+    let fullCnt = 0;
+    let partialCnt = 0;
+    let batchTotalUnits = 0;
+    let batchReceivedUnits = 0;
+
+    items.forEach(it => {
+      const st = getSavedItemQtyState(it);
+      batchTotalUnits += st.totalQty;
+      batchReceivedUnits += st.receivedQty;
+      if (st.isFull) fullCnt += 1;
+      else if (st.isPartial) partialCnt += 1;
+    });
+
+    const batchRemainUnits = Math.max(0, batchTotalUnits - batchReceivedUnits);
+    const allReceived = totalCnt > 0 && fullCnt === totalCnt;
+    const hasAnyReceived = batchReceivedUnits > 0;
     const dateLabel = formatSavedDateTime(batch.savedAt);
     const isCollapsed = collapsedSavedBatchIds.has(batch.id);
 
-    const statusBadge = allReceived
-      ? `<span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🎉 전체 입고완료 (${receivedCnt}/${totalCnt})</span>`
-      : `<span style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">📦 입고 확인중 (${receivedCnt}/${totalCnt})</span>`;
+    let statusBadge = '';
+    if (allReceived) {
+      statusBadge = `<span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🎉 전체 입고완료 (${batchReceivedUnits}/${batchTotalUnits}개)</span>`;
+    } else if (hasAnyReceived) {
+      statusBadge = `<span style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🌗 부분 입고중 (도착 ${batchReceivedUnits}/${batchTotalUnits}개 · 미입고 ${batchRemainUnits}개 남음)</span>`;
+    } else {
+      statusBadge = `<span style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">📦 입고 대기중 (미입고 ${batchRemainUnits}개)</span>`;
+    }
 
     // 날짜 안에서 카테고리별로 그룹핑 (원본 인덱스 보존)
     const batchGrouped = new Map();
@@ -1433,44 +1487,101 @@ function renderMaterialSavedHistory() {
     batchGrouped.forEach((entries, cat) => {
       if (!entries || entries.length === 0) return;
       const catStyle = getCategoryBadgeStyle(cat);
-      const catRecCnt = entries.filter(e => e.it.received).length;
+      let catFullCnt = 0;
+      let catTotalUnits = 0;
+      let catRecUnits = 0;
+      entries.forEach(e => {
+        const st = getSavedItemQtyState(e.it);
+        if (st.isFull) catFullCnt += 1;
+        catTotalUnits += st.totalQty;
+        catRecUnits += st.receivedQty;
+      });
+      const catRemainUnits = Math.max(0, catTotalUnits - catRecUnits);
+      const catSummaryText = catRemainUnits > 0
+        ? `(${catFullCnt}/${entries.length}품목 완료 · 도착 ${catRecUnits}/${catTotalUnits}개 · 미입고 ${catRemainUnits}개)`
+        : `(${entries.length}/${entries.length}품목 · 총 ${catTotalUnits}개 입고완료)`;
 
       rowsHtml += `
         <div class="saved-category-group-bar">
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span class="supplier-chip" style="${catStyle} font-size: 11.5px; font-weight: 800; padding: 2px 9px;">${escapeHtml(cat)}</span>
-            <span style="font-size: 12px; font-weight: 700; color: #e2e8f0;">(${catRecCnt}/${entries.length} 입고)</span>
+            <span style="font-size: 12px; font-weight: 700; color: #e2e8f0;">${catSummaryText}</span>
           </div>
         </div>
       `;
 
       rowsHtml += entries.map(({ it, origIdx }) => {
-        const isRec = !!it.received;
+        const st = getSavedItemQtyState(it);
         const urgBadge = it.urgency === 'urgent'
           ? `<span class="urgency-badge urgency-urgent" style="cursor: default;">🚨 긴급</span>`
           : `<span class="urgency-badge urgency-regular" style="cursor: default;">📦 정기</span>`;
 
-        const deleteReceivedBtn = isRec
-          ? `<button type="button" class="btn-danger order-delete-btn" onclick="event.stopPropagation(); deleteReceivedSavedMaterialItem('${batch.id}', ${origIdx})" title="입고완료된 이 재료 삭제">✕</button>`
-          : '';
+        const rowStateClass = st.isFull ? 'is-received' : (st.isPartial ? 'is-partial' : '');
+
+        // 잔여 미입고 / 부분입고 안내 뱃지
+        let remainStatusHtml = '';
+        if (st.isFull) {
+          remainStatusHtml = `<span class="saved-qty-pill full">전량 도착 (${st.totalQty}개)</span>`;
+        } else if (st.isPartial) {
+          remainStatusHtml = `<span class="saved-qty-pill partial">도착 ${st.receivedQty}개 완료 · <strong>미입고 ${st.remainQty}개 남음</strong></span>`;
+        } else if (st.totalQty > 1) {
+          remainStatusHtml = `<span class="saved-qty-pill pending">미입고 ${st.remainQty}개</span>`;
+        }
+
+        // 도착 수량 조절 컨트롤 (수량 2개 이상이면 - / 직접입력 / + 표시, 1개면 깔끔한 수량 표시)
+        const arrivedStepperHtml = st.totalQty > 1
+          ? `
+            <div class="arrived-qty-stepper" onclick="event.stopPropagation();" title="도착한 개수만큼 조절하세요 (안 온 개수는 미입고로 남습니다)">
+              <span class="arrived-qty-label">도착</span>
+              <button type="button" class="arrived-step-btn" onclick="changeSavedMaterialReceivedQty('${batch.id}', ${origIdx}, -1)" ${st.receivedQty <= 0 ? 'disabled' : ''}>−</button>
+              <input type="number" class="arrived-qty-input" min="0" max="${st.totalQty}" value="${st.receivedQty}"
+                onclick="this.select();"
+                onchange="setSavedMaterialReceivedQtyDirect('${batch.id}', ${origIdx}, this.value)" />
+              <button type="button" class="arrived-step-btn plus" onclick="changeSavedMaterialReceivedQty('${batch.id}', ${origIdx}, 1)" ${st.receivedQty >= st.totalQty ? 'disabled' : ''}>+</button>
+              <span class="arrived-qty-total">/ ${st.totalQty}개</span>
+            </div>
+          `
+          : `<span style="font-size: 13px; font-weight: 800; color: #1e3a8a;">수량 1개</span>`;
+
+        // 상태 버튼 및 완료분 정리/삭제 버튼
+        let statusBtnLabel = '⬜ 입고대기';
+        let statusBtnClass = 'pending';
+        if (st.isFull) {
+          statusBtnLabel = '✅ 입고완료';
+          statusBtnClass = 'checked';
+        } else if (st.isPartial) {
+          statusBtnLabel = `✅ 나머지 ${st.remainQty}개도 완료`;
+          statusBtnClass = 'partial';
+        } else if (st.totalQty > 1) {
+          statusBtnLabel = '⬜ 전량완료';
+          statusBtnClass = 'pending';
+        }
+
+        let actionCleanupBtn = '';
+        if (st.isFull) {
+          actionCleanupBtn = `<button type="button" class="btn-danger order-delete-btn" onclick="event.stopPropagation(); deleteReceivedSavedMaterialItem('${batch.id}', ${origIdx})" title="입고완료된 이 재료 삭제">✕</button>`;
+        } else if (st.isPartial) {
+          actionCleanupBtn = `<button type="button" class="partial-trim-btn" onclick="event.stopPropagation(); clearArrivedPortionOfSavedItem('${batch.id}', ${origIdx})" title="도착한 ${st.receivedQty}개는 완료 정리하고, 아직 안 온 ${st.remainQty}개만 목록에 남겨둡니다">도착분(${st.receivedQty}) 정리</button>`;
+        }
 
         return `
-          <div class="saved-check-row ${isRec ? 'is-received' : ''}" onclick="toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})" style="cursor: pointer; padding-left: 18px;">
+          <div class="saved-check-row ${rowStateClass}" onclick="toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})" style="cursor: pointer; padding-left: 18px;">
             <div class="order-row-top">
-              <input type="checkbox" class="custom-checkbox" ${isRec ? 'checked' : ''} onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})" />
+              <input type="checkbox" class="custom-checkbox" ${st.isFull ? 'checked' : ''} ${st.isPartial ? 'data-indeterminate="true"' : ''} onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})" />
               <div class="order-item-title">${escapeHtml(it.name)}</div>
+              ${remainStatusHtml}
             </div>
             <div class="order-row-bottom">
               <div class="order-row-meta">
                 ${urgBadge}
                 <span class="supplier-chip" style="${catStyle}">${escapeHtml(cat)}</span>
               </div>
-              <div class="order-row-controls">
-                <span style="font-size: 13px; font-weight: 800; color: #1e3a8a;">수량 ${it.quantity}</span>
-                <button type="button" class="receive-status-btn ${isRec ? 'done' : 'pending'}" onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})">
-                  ${isRec ? '✅ 입고완료' : '⬜ 입고대기'}
+              <div class="order-row-controls" style="flex-wrap: wrap; justify-content: flex-end;">
+                ${arrivedStepperHtml}
+                <button type="button" class="receive-status-btn ${statusBtnClass}" onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})">
+                  ${statusBtnLabel}
                 </button>
-                ${deleteReceivedBtn}
+                ${actionCleanupBtn}
               </div>
             </div>
           </div>
@@ -1478,8 +1589,11 @@ function renderMaterialSavedHistory() {
       }).join('');
     });
 
-    const deleteReceivedBatchBtn = receivedCnt > 0
-      ? `<button type="button" class="btn-danger" style="padding: 4px 8px; font-size: 11.5px;" onclick="event.stopPropagation(); deleteAllReceivedItemsInBatch('${batch.id}')" title="이 날짜에서 입고완료 체크된 재료만 삭제">입고완료 삭제(${receivedCnt})</button>`
+    const deleteBtnText = partialCnt > 0
+      ? `도착분 정리/삭제(${fullCnt + partialCnt}건)`
+      : `입고완료 삭제(${fullCnt})`;
+    const deleteReceivedBatchBtn = hasAnyReceived
+      ? `<button type="button" class="btn-danger" style="padding: 4px 8px; font-size: 11.5px;" onclick="event.stopPropagation(); deleteAllReceivedItemsInBatch('${batch.id}')" title="전량 도착한 품목은 삭제하고, 부분 도착한 품목은 안 온 개수만 남겨둡니다">${deleteBtnText}</button>`
       : '';
 
     return `
@@ -1504,21 +1618,77 @@ function renderMaterialSavedHistory() {
       </div>
     `;
   }).join('');
+
+  // 부분 입고 항목의 체크박스에 중간(-) 표시 적용
+  container.querySelectorAll('input.custom-checkbox[data-indeterminate="true"]').forEach(cb => {
+    cb.indeterminate = true;
+  });
 }
 
 function toggleSavedMaterialItemCheck(batchId, itemIdx) {
   const batch = (materialSavedHistory || []).find(b => b.id === batchId);
   if (!batch || !Array.isArray(batch.items) || !batch.items[itemIdx]) return;
-  batch.items[itemIdx].received = !batch.items[itemIdx].received;
+  const it = batch.items[itemIdx];
+  const st = getSavedItemQtyState(it);
+  // 전량 완료 상태면 0으로 해제, 대기/부분입고 상태면 전량 완료로 전환
+  applySavedItemReceivedQty(it, st.isFull ? 0 : st.totalQty);
   saveStoredMaterialHistory();
   renderMaterialSavedHistory();
+}
+
+function changeSavedMaterialReceivedQty(batchId, itemIdx, delta) {
+  const batch = (materialSavedHistory || []).find(b => b.id === batchId);
+  if (!batch || !Array.isArray(batch.items) || !batch.items[itemIdx]) return;
+  const it = batch.items[itemIdx];
+  const st = getSavedItemQtyState(it);
+  const nextQty = Math.max(0, Math.min(st.totalQty, st.receivedQty + (Number(delta) || 0)));
+  if (nextQty === st.receivedQty) return;
+  applySavedItemReceivedQty(it, nextQty);
+  saveStoredMaterialHistory();
+  renderMaterialSavedHistory();
+}
+
+function setSavedMaterialReceivedQtyDirect(batchId, itemIdx, rawValue) {
+  const batch = (materialSavedHistory || []).find(b => b.id === batchId);
+  if (!batch || !Array.isArray(batch.items) || !batch.items[itemIdx]) return;
+  const it = batch.items[itemIdx];
+  const st = getSavedItemQtyState(it);
+  const parsed = parseInt(rawValue, 10);
+  const nextQty = isNaN(parsed) ? 0 : Math.max(0, Math.min(st.totalQty, parsed));
+  applySavedItemReceivedQty(it, nextQty);
+  saveStoredMaterialHistory();
+  renderMaterialSavedHistory();
+}
+
+function clearArrivedPortionOfSavedItem(batchId, itemIdx) {
+  const batch = (materialSavedHistory || []).find(b => b.id === batchId);
+  if (!batch || !Array.isArray(batch.items) || !batch.items[itemIdx]) return;
+  const it = batch.items[itemIdx];
+  const st = getSavedItemQtyState(it);
+  if (!st.isPartial) return;
+
+  if (!confirm(`'${it.name}' 도착분 ${st.receivedQty}개를 완료 정리하고, 아직 안 온 미입고 ${st.remainQty}개만 목록에 남겨두시겠습니까?`)) {
+    return;
+  }
+
+  if (!it.originalQuantity) it.originalQuantity = st.totalQty;
+  archiveOrdersToStatsLog([it]);
+
+  it.quantity = st.remainQty;
+  it.receivedQty = 0;
+  it.received = false;
+
+  saveStoredMaterialHistory();
+  renderMaterialSavedHistory();
+  renderMaterialMasterGrid();
 }
 
 function toggleAllSavedMaterialBatchCheck(batchId, receivedState) {
   const batch = (materialSavedHistory || []).find(b => b.id === batchId);
   if (!batch || !Array.isArray(batch.items)) return;
   batch.items.forEach(it => {
-    it.received = !!receivedState;
+    const st = getSavedItemQtyState(it);
+    applySavedItemReceivedQty(it, receivedState ? st.totalQty : 0);
   });
   saveStoredMaterialHistory();
   renderMaterialSavedHistory();
@@ -1528,8 +1698,14 @@ function deleteReceivedSavedMaterialItem(batchId, itemIdx) {
   const batch = (materialSavedHistory || []).find(b => b.id === batchId);
   if (!batch || !Array.isArray(batch.items) || !batch.items[itemIdx]) return;
   const targetItem = batch.items[itemIdx];
-  if (!targetItem.received) {
-    alert('입고완료 체크된 재료만 개별 삭제할 수 있습니다.');
+  const st = getSavedItemQtyState(targetItem);
+
+  if (st.isPartial) {
+    clearArrivedPortionOfSavedItem(batchId, itemIdx);
+    return;
+  }
+  if (!st.isFull) {
+    alert('입고된 수량이 있는 재료만 정리하거나 삭제할 수 있습니다.');
     return;
   }
   if (!confirm(`입고완료된 '${targetItem.name}' 항목을 목록에서 삭제하시겠습니까?`)) return;
@@ -1551,13 +1727,46 @@ function deleteReceivedSavedMaterialItem(batchId, itemIdx) {
 function deleteAllReceivedItemsInBatch(batchId) {
   const batch = (materialSavedHistory || []).find(b => b.id === batchId);
   if (!batch || !Array.isArray(batch.items)) return;
-  const receivedItems = batch.items.filter(it => it.received);
-  if (receivedItems.length === 0) return;
 
-  if (!confirm(`이 발주분에서 입고완료된 재료 ${receivedItems.length}건을 삭제하시겠습니까?`)) return;
+  const fullItems = [];
+  const partialItems = [];
+  batch.items.forEach(it => {
+    const st = getSavedItemQtyState(it);
+    if (st.isFull) fullItems.push(it);
+    else if (st.isPartial) partialItems.push(it);
+  });
 
-  archiveOrdersToStatsLog(receivedItems);
-  batch.items = batch.items.filter(it => !it.received);
+  if (fullItems.length === 0 && partialItems.length === 0) return;
+
+  let confirmMsg = '';
+  if (fullItems.length > 0 && partialItems.length > 0) {
+    confirmMsg = `전량 입고완료된 ${fullItems.length}건은 삭제하고, 부분 입고된 ${partialItems.length}건은 도착한 개수만 정리한 뒤 안 온 잔여 수량을 목록에 남겨두시겠습니까?`;
+  } else if (partialItems.length > 0) {
+    confirmMsg = `부분 입고된 ${partialItems.length}건에서 도착한 개수만 완료 정리하고, 아직 안 온 잔여 수량은 목록에 남겨두시겠습니까?`;
+  } else {
+    confirmMsg = `이 발주분에서 전량 입고완료된 재료 ${fullItems.length}건을 삭제하시겠습니까?`;
+  }
+
+  if (!confirm(confirmMsg)) return;
+
+  archiveOrdersToStatsLog([...fullItems, ...partialItems]);
+
+  const nextItems = [];
+  batch.items.forEach(it => {
+    const st = getSavedItemQtyState(it);
+    if (st.isFull) {
+      // 전량 도착 품목은 목록에서 제거
+      return;
+    }
+    if (st.isPartial) {
+      if (!it.originalQuantity) it.originalQuantity = st.totalQty;
+      it.quantity = st.remainQty;
+      it.receivedQty = 0;
+      it.received = false;
+    }
+    nextItems.push(it);
+  });
+  batch.items = nextItems;
 
   if (batch.items.length === 0) {
     materialSavedHistory = (materialSavedHistory || []).filter(b => b.id !== batchId);

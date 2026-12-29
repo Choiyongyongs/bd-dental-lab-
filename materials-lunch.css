@@ -190,6 +190,124 @@ input[type="number"] {
   text-decoration: line-through;
   opacity: 0.85;
 }
+.saved-check-row.is-partial {
+  background: #fffbeb;
+  border-left: 4px solid #f59e0b;
+}
+.saved-check-row.is-partial:hover {
+  background: #fef3c7;
+}
+.saved-check-row.is-partial .order-item-title {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.saved-qty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.saved-qty-pill.pending {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+.saved-qty-pill.partial {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #f59e0b;
+}
+.saved-qty-pill.partial strong {
+  color: #b91c1c;
+  font-weight: 900;
+}
+.saved-qty-pill.full {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+}
+
+.arrived-qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 2px 7px;
+  cursor: default;
+}
+.saved-check-row.is-partial .arrived-qty-stepper {
+  background: #ffffff;
+  border-color: #f59e0b;
+}
+.arrived-qty-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #475569;
+  margin-right: 2px;
+}
+.arrived-step-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+.arrived-step-btn.plus {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+.arrived-step-btn:hover:not(:disabled) {
+  background: #dbeafe;
+  border-color: #3b82f6;
+}
+.arrived-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.arrived-qty-input {
+  width: 36px;
+  height: 22px;
+  text-align: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0f172a;
+  padding: 0 2px;
+  background: #ffffff;
+  -moz-appearance: textfield;
+}
+.arrived-qty-input::-webkit-outer-spin-button,
+.arrived-qty-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.arrived-qty-total {
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e3a8a;
+  margin-left: 1px;
+  white-space: nowrap;
+}
+
 .receive-status-btn {
   display: inline-flex;
   align-items: center;
@@ -204,10 +322,37 @@ input[type="number"] {
   cursor: pointer;
   white-space: nowrap;
 }
-.receive-status-btn.checked {
+.receive-status-btn.checked,
+.receive-status-btn.done {
   background: #16a34a;
   border-color: #15803d;
   color: #ffffff;
+}
+.receive-status-btn.partial {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+.receive-status-btn.partial:hover {
+  background: #1d4ed8;
+}
+
+.partial-trim-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.partial-trim-btn:hover {
+  background: #ffedd5;
+  border-color: #f97316;
 }
 
 /* 발주목록 & 입고체크 카테고리 구분 바 (진한 검은/차콜 톤으로 한눈에 구분) */
