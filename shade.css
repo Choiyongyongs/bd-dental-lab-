@@ -60,6 +60,8 @@
 
 /* 상단 툴바 */
 .shade-toolbar {
+  position: relative;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -68,6 +70,153 @@
   padding: 10px 14px;
   background: #13161b;
   border-bottom: 1px solid #2a2f3a;
+}
+
+/* 펜 버튼 및 바로 아래 뜨는 설정 팝업 */
+.shade-pen-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.shade-pen-btn-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+}
+
+.shade-pen-popover {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 248px;
+  background: #181c24;
+  border: 1px solid #3b4454;
+  border-radius: 12px;
+  padding: 12px 13px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  z-index: 60;
+  flex-direction: column;
+  gap: 11px;
+  color: #e2e8f0;
+}
+.shade-pen-popover.open {
+  display: flex;
+}
+.shade-pen-popover::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 24px;
+  width: 10px;
+  height: 10px;
+  background: #181c24;
+  border-left: 1px solid #3b4454;
+  border-top: 1px solid #3b4454;
+  transform: rotate(45deg);
+}
+
+.shade-pen-pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shade-pen-pop-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.shade-pen-swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shade-pen-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0 !important;
+  border-radius: 50%;
+  border: 2px solid #475569;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+.shade-pen-swatch:hover {
+  transform: scale(1.12);
+}
+.shade-pen-swatch.active {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.45);
+  transform: scale(1.1);
+}
+
+.shade-pen-size-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.shade-pen-size-chip {
+  padding: 4px 2px !important;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #222834;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+.shade-pen-size-chip:hover {
+  background: #2d3646;
+  color: #ffffff;
+}
+.shade-pen-size-chip.active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.shade-pen-pop-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #2a313e;
+}
+
+.shade-pen-act-btn {
+  padding: 5px 8px !important;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 7px;
+  border: 1px solid #374151;
+  background: #222834;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+.shade-pen-act-btn:hover:not(:disabled) {
+  background: #334155;
+}
+.shade-pen-act-btn.danger {
+  color: #fca5a5;
+  border-color: #7f1d1d;
+  background: #2a181b;
+}
+.shade-pen-act-btn.danger:hover:not(:disabled) {
+  background: #451a1f;
+}
+.shade-pen-act-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .shade-tool-group {
@@ -165,6 +314,10 @@
 }
 
 .shade-viewport.mode-patch {
+  cursor: crosshair;
+}
+
+.shade-viewport.mode-pen {
   cursor: crosshair;
 }
 

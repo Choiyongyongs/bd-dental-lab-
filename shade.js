@@ -70,8 +70,16 @@
     saturation: 0,       // -100 ~ +100
     isBW: false,
 
-    // 작업 모드: 'wb' | 'patch' | 'pan'
+    // 작업 모드: 'wb' | 'patch' | 'pen' | 'pan'
     toolMode: 'wb',
+
+    // 펜 그리기 상태 (정규화 0~1 이미지 좌표로 저장 -> 확대/회전/원본내보내기 완벽 연동)
+    penColor: '#ef4444',
+    penSize: 4, // 1 ~ 20
+    penStrokes: [], // { color, widthRel, points: [{ nx, ny }] }
+    isDrawingPen: false,
+    activePenStroke: null,
+    penPopoverOpen: false,
 
     // 비교 기능
     holdingOriginal: false,
@@ -171,11 +179,20 @@
       }
     });
 
-    // 단축키 (Space: 원본 비교 / Delete·Backspace: 선택한 비교 조각 삭제)
+    // 단축키 (Space: 원본 비교 / Delete·Backspace: 선택한 비교 조각 삭제 / Ctrl+Z: 펜 되돌리기)
     window.addEventListener('keydown', e => {
       const tab = document.getElementById('tab-shade');
       if (!tab || !tab.classList.contains('active') || !state.hasImage) return;
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && state.penStrokes.length > 0) {
+        e.preventDefault();
+        undoShadePenStroke();
+        return;
+      }
+      if (e.key === 'Escape' && state.penPopoverOpen) {
+        closeShadePenPopover();
+        return;
+      }
       if (e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         setHoldingOriginal(true);
@@ -188,6 +205,15 @@
     window.addEventListener('keyup', e => {
       if (e.code === 'Space' && state.holdingOriginal) {
         setHoldingOriginal(false);
+      }
+    });
+
+    // 펜 설정 팝업 바깥 클릭 시 자동 닫기
+    document.addEventListener('pointerdown', e => {
+      if (!state.penPopoverOpen) return;
+      const anchor = document.getElementById('shade-pen-anchor');
+      if (anchor && !anchor.contains(e.target)) {
+        closeShadePenPopover();
       }
     });
 
@@ -258,6 +284,9 @@
 
       // 상태 초기화 (새 사진 열 때)
       state.patches = [];
+      state.penStrokes = [];
+      state.activePenStroke = null;
+      state.isDrawingPen = false;
       state.activePatchId = null;
       state.holdingOriginal = false;
       resetShadeAdjustments(false);
@@ -762,6 +791,11 @@
       drawPatchesOnContext(ctx, srcImg, r.x, r.y, r.w, r.h, true);
     }
 
+    // 펜 글씨/필기 레이어 그리기
+    if (!state.holdingOriginal && (state.penStrokes.length > 0 || state.activePenStroke)) {
+      drawPenStrokesOnContext(ctx, r.x, r.y, r.w, r.h);
+    }
+
     // 현재 드래그 중인 선택 박스
     if (state.isSelectingPatch && state.selStartImg && state.selCurrImg) {
       const x1 = r.x + Math.min(state.selStartImg.nx, state.selCurrImg.nx) * r.w;
@@ -871,6 +905,22 @@
     const norm = canvasToNormalizedImg(pt.x, pt.y);
     if (!norm) return;
 
+    // 2. 펜 그리기 모드
+    if (state.toolMode === 'pen') {
+      if (state.penPopoverOpen) closeShadePenPopover();
+      if (norm.nx >= 0 && norm.nx <= 1 && norm.ny >= 0 && norm.ny <= 1) {
+        state.isDrawingPen = true;
+        state.activePenStroke = {
+          color: state.penColor || '#ef4444',
+          widthRel: (Number(state.penSize) || 4) / 1000,
+          points: [{ nx: norm.nx, ny: norm.ny }]
+        };
+        scheduleRender();
+      }
+      e.preventDefault();
+      return;
+    }
+
     // 3. 치아 조각 복사·비교 모드
     if (state.toolMode === 'patch') {
       const hit = hitTestPatch(norm.nx, norm.ny);
@@ -919,6 +969,18 @@
     const norm = canvasToNormalizedImg(pt.x, pt.y);
     if (!norm) return;
 
+    if (state.isDrawingPen && state.activePenStroke) {
+      const pts = state.activePenStroke.points;
+      const clampedX = Math.max(0, Math.min(1, norm.nx));
+      const clampedY = Math.max(0, Math.min(1, norm.ny));
+      const last = pts[pts.length - 1];
+      if (!last || Math.hypot(clampedX - last.nx, clampedY - last.ny) > 0.0008) {
+        pts.push({ nx: clampedX, ny: clampedY });
+        scheduleRender();
+      }
+      return;
+    }
+
     if (state.isDraggingPatch && state.activePatchId) {
       const p = state.patches.find(item => item.id === state.activePatchId);
       if (p) {
@@ -939,6 +1001,15 @@
   }
 
   function onCanvasPointerUp() {
+    if (state.isDrawingPen) {
+      state.isDrawingPen = false;
+      if (state.activePenStroke && state.activePenStroke.points.length > 0) {
+        state.penStrokes.push(state.activePenStroke);
+      }
+      state.activePenStroke = null;
+      updateShadeUIControls();
+      scheduleRender();
+    }
     if (state.isPanning) {
       state.isPanning = false;
       const vp = document.getElementById('shade-viewport');
@@ -1149,6 +1220,16 @@
       }
     });
 
+    // 펜 필기 좌표도 회전 방향에 맞춰 변환
+    state.penStrokes = state.penStrokes.map(s => ({
+      ...s,
+      points: s.points.map(pt =>
+        dir > 0
+          ? { nx: 1 - pt.ny, ny: pt.nx }
+          : { nx: pt.ny, ny: 1 - pt.nx }
+      )
+    }));
+
     rebuildPreviewFromBaseFull();
     updateFileMetaDisplay();
     scheduleRender();
@@ -1198,6 +1279,16 @@
       }
     });
 
+    // 펜 필기 좌표도 반전 방향에 맞춰 변환
+    state.penStrokes = state.penStrokes.map(s => ({
+      ...s,
+      points: s.points.map(pt =>
+        axis === 'h'
+          ? { nx: 1 - pt.nx, ny: pt.ny }
+          : { nx: pt.nx, ny: 1 - pt.ny }
+      )
+    }));
+
     rebuildPreviewFromBaseFull();
     updateShadeUIControls();
     scheduleRender();
@@ -1224,12 +1315,112 @@
 
   function setShadeToolMode(mode) {
     state.toolMode = mode;
+    if (mode !== 'pen') {
+      closeShadePenPopover();
+    }
     const vp = document.getElementById('shade-viewport');
     if (vp) {
-      vp.classList.remove('mode-wb', 'mode-patch', 'mode-pan');
+      vp.classList.remove('mode-wb', 'mode-patch', 'mode-pen', 'mode-pan');
       vp.classList.add(`mode-${mode}`);
     }
     updateShadeUIControls();
+  }
+
+  function drawPenStrokesOnContext(ctx, offsetX, offsetY, drawW, drawH) {
+    const allStrokes = state.activePenStroke
+      ? [...state.penStrokes, state.activePenStroke]
+      : state.penStrokes;
+    if (!allStrokes || allStrokes.length === 0) return;
+
+    const refDim = Math.max(drawW, drawH);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    allStrokes.forEach(stroke => {
+      const pts = stroke.points;
+      if (!pts || pts.length === 0) return;
+      const lineWidth = Math.max(1.2, (stroke.widthRel || 0.004) * refDim);
+      ctx.strokeStyle = stroke.color || '#ef4444';
+      ctx.fillStyle = stroke.color || '#ef4444';
+      ctx.lineWidth = lineWidth;
+
+      if (pts.length === 1) {
+        const x = offsetX + pts[0].nx * drawW;
+        const y = offsetY + pts[0].ny * drawH;
+        ctx.beginPath();
+        ctx.arc(x, y, lineWidth / 2, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+
+      ctx.beginPath();
+      let prevX = offsetX + pts[0].nx * drawW;
+      let prevY = offsetY + pts[0].ny * drawH;
+      ctx.moveTo(prevX, prevY);
+
+      for (let i = 1; i < pts.length; i++) {
+        const currX = offsetX + pts[i].nx * drawW;
+        const currY = offsetY + pts[i].ny * drawH;
+        const midX = (prevX + currX) / 2;
+        const midY = (prevY + currY) / 2;
+        ctx.quadraticCurveTo(prevX, prevY, midX, midY);
+        prevX = currX;
+        prevY = currY;
+      }
+      ctx.lineTo(prevX, prevY);
+      ctx.stroke();
+    });
+
+    ctx.restore();
+  }
+
+  function toggleShadePenTool(ev) {
+    if (ev) ev.stopPropagation();
+    const wasPen = state.toolMode === 'pen';
+    setShadeToolMode('pen');
+    if (wasPen) {
+      state.penPopoverOpen = !state.penPopoverOpen;
+    } else {
+      state.penPopoverOpen = true;
+    }
+    const pop = document.getElementById('shade-pen-popover');
+    if (pop) pop.classList.toggle('open', state.penPopoverOpen);
+    updateShadeUIControls();
+  }
+
+  function closeShadePenPopover() {
+    state.penPopoverOpen = false;
+    const pop = document.getElementById('shade-pen-popover');
+    if (pop) pop.classList.remove('open');
+  }
+
+  function setShadePenColor(color) {
+    state.penColor = color || '#ef4444';
+    if (state.toolMode !== 'pen') setShadeToolMode('pen');
+    updateShadeUIControls();
+  }
+
+  function setShadePenSize(size) {
+    const n = Math.max(1, Math.min(20, parseInt(size, 10) || 4));
+    state.penSize = n;
+    if (state.toolMode !== 'pen') setShadeToolMode('pen');
+    updateShadeUIControls();
+  }
+
+  function undoShadePenStroke() {
+    if (!state.penStrokes || state.penStrokes.length === 0) return;
+    state.penStrokes.pop();
+    updateShadeUIControls();
+    scheduleRender();
+  }
+
+  function clearShadePenStrokes() {
+    if (!state.penStrokes || state.penStrokes.length === 0) return;
+    state.penStrokes = [];
+    state.activePenStroke = null;
+    updateShadeUIControls();
+    scheduleRender();
   }
 
   function setShadeWbMode(val) {
@@ -1349,6 +1540,8 @@
     state.tint = 0;
     state.saturation = 0;
     state.isBW = false;
+    state.penStrokes = [];
+    state.activePenStroke = null;
     if (state.photoFineAngle !== 0) {
       state.photoFineAngle = 0;
       applyFineRotationToPreview();
@@ -1455,6 +1648,11 @@
           drawPatchesOnContext(outCtx, calibratedCopy, 0, 0, w, h, false);
         }
 
+        // 펜으로 작성한 메모/글씨도 원본 해상도로 선명하게 합성
+        if (state.penStrokes.length > 0) {
+          drawPenStrokesOnContext(outCtx, 0, 0, w, h);
+        }
+
         const baseName = state.fileName.replace(/\.[^.]+$/, '') || 'shade_photo';
         const suffix = state.isBW ? '_보정_흑백' : '_보정';
         const mime = isPng ? 'image/png' : 'image/jpeg';
@@ -1545,13 +1743,32 @@
     // 툴 버튼 활성 표시
     const btnWb = document.getElementById('btn-shade-tool-wb');
     const btnPatch = document.getElementById('btn-shade-tool-patch');
+    const btnPen = document.getElementById('btn-shade-tool-pen');
     const btnPan = document.getElementById('btn-shade-tool-pan');
     const btnBw = document.getElementById('btn-shade-toggle-bw');
 
     if (btnWb) btnWb.classList.toggle('active-amber', state.toolMode === 'wb');
     if (btnPatch) btnPatch.classList.toggle('active-emerald', state.toolMode === 'patch');
+    if (btnPen) btnPen.classList.toggle('active', state.toolMode === 'pen');
     if (btnPan) btnPan.classList.toggle('active', state.toolMode === 'pan');
     if (btnBw) btnBw.classList.toggle('active-dark', state.isBW);
+
+    // 펜 설정 UI 동기화
+    const penDot = document.getElementById('shade-pen-btn-dot');
+    if (penDot) penDot.style.backgroundColor = state.penColor || '#ef4444';
+    setVal('shade-pen-size-slider', state.penSize || 4);
+    setTxt('shade-pen-size-val', `${state.penSize || 4}px`);
+    document.querySelectorAll('.shade-pen-swatch').forEach(sw => {
+      sw.classList.toggle('active', (sw.dataset.color || '').toLowerCase() === (state.penColor || '').toLowerCase());
+    });
+    document.querySelectorAll('.shade-pen-size-chip').forEach(ch => {
+      ch.classList.toggle('active', Number(ch.dataset.size) === Number(state.penSize));
+    });
+    const btnPenUndo = document.getElementById('btn-shade-pen-undo');
+    const btnPenClear = document.getElementById('btn-shade-pen-clear');
+    const hasStrokes = state.penStrokes.length > 0;
+    if (btnPenUndo) btnPenUndo.disabled = !hasStrokes;
+    if (btnPenClear) btnPenClear.disabled = !hasStrokes;
 
     // 조각 컨트롤 상태
     const patchPanel = document.getElementById('shade-patch-controls');
@@ -1613,4 +1830,10 @@
   window.rotateShadePhoto90 = rotateShadePhoto90;
   window.flipShadePhoto = flipShadePhoto;
   window.updateShadePhotoFineAngle = updateShadePhotoFineAngle;
+  window.toggleShadePenTool = toggleShadePenTool;
+  window.closeShadePenPopover = closeShadePenPopover;
+  window.setShadePenColor = setShadePenColor;
+  window.setShadePenSize = setShadePenSize;
+  window.undoShadePenStroke = undoShadePenStroke;
+  window.clearShadePenStrokes = clearShadePenStrokes;
 })();
