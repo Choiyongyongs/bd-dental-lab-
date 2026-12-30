@@ -903,29 +903,29 @@ function renderHomeLabCalendar() {
       holidayTitleHtml = `<span class="holiday-label ${colorClass}">${escapeHomeHtml(holidayInfo.name)}</span>`;
     }
 
-    // 공휴일 제외 매주 화요일(2): 재료주문, 매주 목요일(4): 청소 기본 기공실 정기일정
+    // 공휴일 제외 매주 화요일(2): 청소, 매주 목요일(4): 재료주문 기본 기공실 정기일정
     // (클릭 시 일정 수정/삭제 창이 열리며, 해당 날짜만 개별 수정·이동·삭제 가능)
     const isLegalHoliday = !!(holidayInfo && holidayInfo.type === 'holiday');
     const showLabCategory = (homeCalCategoryFilter === 'ALL' || homeCalCategoryFilter === 'lab');
     let defaultRecurringHtml = '';
     if (!isLegalHoliday && showLabCategory) {
       if (dayOfWeek === 2) {
-        const recKey = `rec_tue_order_${dateKey}`;
+        const recKey = `rec_tue_clean_${dateKey}`;
         if (!recurringOverrideKeys.has(recKey)) {
           defaultRecurringHtml += `
-            <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 화요일 재료주문 (클릭하여 일정 수정/삭제)" onclick="event.stopPropagation(); openHomeRecurringEventModal('${dateKey}', 'tue_order')">
+            <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 화요일 청소 (클릭하여 일정 수정/삭제)" onclick="event.stopPropagation(); openHomeRecurringEventModal('${dateKey}', 'tue_clean')">
               <span class="lab-event-tag">기공실</span>
-              <span class="lab-event-title-text">재료주문</span>
+              <span class="lab-event-title-text">청소</span>
             </div>
           `;
         }
       } else if (dayOfWeek === 4) {
-        const recKey = `rec_thu_clean_${dateKey}`;
+        const recKey = `rec_thu_order_${dateKey}`;
         if (!recurringOverrideKeys.has(recKey)) {
           defaultRecurringHtml += `
-            <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 목요일 청소 (클릭하여 일정 수정/삭제)" onclick="event.stopPropagation(); openHomeRecurringEventModal('${dateKey}', 'thu_clean')">
+            <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 목요일 재료주문 (클릭하여 일정 수정/삭제)" onclick="event.stopPropagation(); openHomeRecurringEventModal('${dateKey}', 'thu_order')">
               <span class="lab-event-tag">기공실</span>
-              <span class="lab-event-title-text">청소</span>
+              <span class="lab-event-title-text">재료주문</span>
             </div>
           `;
         }
@@ -981,9 +981,9 @@ function openHomeRecurringEventModal(dateKey, recType) {
   const modal = document.getElementById('home-event-modal');
   if (!modal || !dateKey) return;
 
-  const isOrder = recType === 'tue_order';
-  const recKey = isOrder ? `rec_tue_order_${dateKey}` : `rec_thu_clean_${dateKey}`;
-  const defaultTitle = isOrder ? '재료주문' : '청소';
+  const isClean = recType === 'tue_clean';
+  const recKey = isClean ? `rec_tue_clean_${dateKey}` : `rec_thu_order_${dateKey}`;
+  const defaultTitle = isClean ? '청소' : '재료주문';
 
   const idInput = document.getElementById('home-event-id');
   const recKeyInput = document.getElementById('home-event-recurring-key');
