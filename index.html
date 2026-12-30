@@ -1008,7 +1008,7 @@
   <link rel="stylesheet" href="home.css?v=1798602000000">
   <script src="materials.js?v=1798604000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
-  <script src="shade.js?v=1798606000000"></script>
+  <script src="shade.js?v=1798607000000"></script>
   <script src="counseling.js?v=1798082000000"></script>
   <script src="home.js?v=1798602000000"></script>
 </head>
@@ -1643,15 +1643,18 @@
       <div class="shade-workspace-card">
         <div class="shade-toolbar">
           <div class="shade-tool-group">
-            <button type="button" id="btn-shade-tool-wb" class="shade-tool-btn active-amber" onclick="setShadeToolMode('wb')" title="사진 속 2th 그레이카드를 클릭해 화이트밸런스 자동 보정">
-              🎯 2th 그레이카드 WB
+            <button type="button" id="btn-shade-tool-wb" class="shade-tool-btn active-amber" onclick="setShadeToolMode('wb')" title="단축키 1 · 사진 속 2th 그레이카드를 클릭해 화이트밸런스 자동 보정">
+              🎯 1. WB
             </button>
-            <button type="button" id="btn-shade-tool-patch" class="shade-tool-btn" onclick="setShadeToolMode('patch')" title="치아 부위를 드래그해 복사한 뒤 쉐이드 가이드 위로 이동해 비교">
-              ✂️ 조각 복사·비교
+            <button type="button" id="btn-shade-tool-patch" class="shade-tool-btn" onclick="setShadeToolMode('patch')" title="단축키 2 · 치아 부위를 드래그해 복사한 뒤 쉐이드 가이드 위로 이동해 비교">
+              ✂️ 2. 조각
+            </button>
+            <button type="button" id="btn-shade-tool-pan" class="shade-tool-btn" onclick="setShadeToolMode('pan')" title="단축키 3 · 확대된 사진을 드래그하여 이동 (우클릭 드래그로도 즉시 이동 가능)">
+              ✋ 3. 이동
             </button>
             <div class="shade-pen-anchor" id="shade-pen-anchor">
-              <button type="button" id="btn-shade-tool-pen" class="shade-tool-btn" onclick="toggleShadePenTool(event)" title="사진 위에 펜으로 메모·쉐이드 표기 그리기 (클릭 시 굵기/색상 팝업)">
-                ✏️ 펜 <span id="shade-pen-btn-dot" class="shade-pen-btn-dot" style="background: #ef4444;"></span>
+              <button type="button" id="btn-shade-tool-pen" class="shade-tool-btn" onclick="toggleShadePenTool(event)" title="단축키 4 · 사진 위에 펜으로 글씨/메모 쓰기 (클릭 시 굵기·색상 팝업)">
+                ✏️ 4. 펜 <span id="shade-pen-btn-dot" class="shade-pen-btn-dot" style="background: #ef4444;"></span>
               </button>
               <div id="shade-pen-popover" class="shade-pen-popover" onclick="event.stopPropagation();" role="dialog" aria-label="펜 굵기 및 색상 설정">
                 <div class="shade-pen-pop-row">
@@ -1683,8 +1686,8 @@
                 </div>
               </div>
             </div>
-            <button type="button" id="btn-shade-tool-pan" class="shade-tool-btn" onclick="setShadeToolMode('pan')" title="확대된 사진을 드래그하여 이동 (우클릭 드래그로도 즉시 이동 가능)">
-              ✋ 화면 이동
+            <button type="button" id="btn-shade-toggle-bw" class="shade-tool-btn" onclick="toggleShadeBW()" title="단축키 5 · 3D Master 명도(Value) 비교용 흑백 전환">
+              ⬛ 5. 명도
             </button>
             <span style="width: 1px; height: 20px; background: #374151; margin: 0 2px;"></span>
             <button type="button" id="btn-shade-rot-left" class="shade-tool-btn" onclick="rotateShadePhoto90(-1)" disabled title="사진 왼쪽으로 90° 회전">
@@ -1701,9 +1704,6 @@
             </button>
           </div>
           <div class="shade-tool-group">
-            <button type="button" id="btn-shade-toggle-bw" class="shade-tool-btn" onclick="toggleShadeBW()" title="3D Master 명도(Value) 비교용 흑백 전환">
-              ⬛ 흑백(명도)
-            </button>
             <button type="button" id="btn-shade-hold-orig" class="shade-tool-btn" disabled
                     onpointerdown="setHoldingOriginal(true)"
                     onpointerup="setHoldingOriginal(false)"
@@ -1743,7 +1743,7 @@
         </div>
 
         <div class="shade-bottom-hint">
-          <span>💡 <strong>팁</strong>: <strong>마우스 휠 스크롤</strong>로 커서 위치 확대/축소 · <strong>우클릭 드래그</strong>로 화면 이동 · <strong>Space</strong> 꾹 누르면 원본 비교 · <strong>조각 클릭 후 Delete 키</strong>로 조각 삭제</span>
+          <span>💡 <strong>단축키</strong>: <strong>1~5</strong> 도구전환(WB·조각·이동·펜·명도) · <strong>마우스 휠</strong> 확대/축소 · <strong>Ctrl+휠</strong> 기울기 조절 · <strong>Space</strong> 원본 비교 · <strong>Delete</strong> 조각 삭제</span>
           <span style="color: #64748b;">Nikon Z50 · 2th Gray Card · 3D Master</span>
         </div>
       </div>

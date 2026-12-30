@@ -179,18 +179,56 @@
       }
     });
 
-    // 단축키 (Space: 원본 비교 / Delete·Backspace: 선택한 비교 조각 삭제 / Ctrl+Z: 펜 되돌리기)
+    // 단축키 (1~5: 도구 전환 / Space: 원본 비교 / Delete·Backspace: 조각 삭제 / Ctrl+Z: 펜 되돌리기)
     window.addEventListener('keydown', e => {
       const tab = document.getElementById('tab-shade');
-      if (!tab || !tab.classList.contains('active') || !state.hasImage) return;
+      if (!tab || !tab.classList.contains('active')) return;
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+
+      // 숫자 단축키 1~5 (Ctrl/Alt/Meta 조합 아닐 때)
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === '1') {
+          e.preventDefault();
+          setShadeToolMode('wb');
+          flashStatusPill('🎯 1. WB (2th 그레이카드 화이트밸런스)');
+          return;
+        }
+        if (e.key === '2') {
+          e.preventDefault();
+          setShadeToolMode('patch');
+          flashStatusPill('✂️ 2. 조각 (드래그 복사·비교)');
+          return;
+        }
+        if (e.key === '3') {
+          e.preventDefault();
+          setShadeToolMode('pan');
+          flashStatusPill('✋ 3. 이동 (화면 드래그 이동)');
+          return;
+        }
+        if (e.key === '4') {
+          e.preventDefault();
+          setShadeToolMode('pen');
+          flashStatusPill('✏️ 4. 펜 (사진 위 필기)');
+          return;
+        }
+        if (e.key === '5') {
+          e.preventDefault();
+          toggleShadeBW();
+          flashStatusPill(state.isBW ? '⬛ 5. 명도 (흑백 켜짐)' : '🌈 5. 명도 (컬러 복귀)');
+          return;
+        }
+      }
+
+      if (e.key === 'Escape' && state.penPopoverOpen) {
+        closeShadePenPopover();
+        return;
+      }
+
+      if (!state.hasImage) return;
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && state.penStrokes.length > 0) {
         e.preventDefault();
         undoShadePenStroke();
-        return;
-      }
-      if (e.key === 'Escape' && state.penPopoverOpen) {
-        closeShadePenPopover();
         return;
       }
       if (e.code === 'Space' && !e.repeat) {
@@ -1055,7 +1093,17 @@
     const rawDelta = e.deltaY !== 0 ? e.deltaY : e.deltaX;
     if (rawDelta === 0) return;
 
-    // 트랙패드 미세 스크롤과 일반 마우스 휠 모두 부드럽게 반응하도록 지수 스케일 적용
+    // Ctrl + 마우스 휠: 사진 기울기(미세 회전) 0.5° 단위 조절
+    if (e.ctrlKey || e.metaKey) {
+      const step = rawDelta < 0 ? 0.5 : -0.5;
+      const curAngle = Number(state.photoFineAngle) || 0;
+      const nextAngle = Math.max(-45, Math.min(45, Math.round((curAngle + step) * 2) / 2));
+      updateShadePhotoFineAngle(nextAngle);
+      flashStatusPill(`📐 기울기: ${nextAngle > 0 ? '+' : ''}${nextAngle.toFixed(1)}°`);
+      return;
+    }
+
+    // 일반 마우스 휠: 커서 위치 기준 부드러운 확대/축소
     const clampedDelta = Math.max(-160, Math.min(160, rawDelta));
     const factor = Math.exp(-clampedDelta * 0.0018);
     const pt = clientToCanvasPoint(e.clientX, e.clientY);
