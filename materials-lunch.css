@@ -149,6 +149,20 @@ input[type="number"] {
   white-space: nowrap;
 }
 
+/* 이번 주 발주 목록 전용 카드 배경 (입고 확인 체크 화이트 카드와 한눈에 구분) */
+.card.weekly-order-card {
+  background: #eff6ff;
+  border: 1.5px solid #bfdbfe;
+  box-shadow: 0 3px 10px -2px rgba(37, 99, 235, 0.08);
+}
+.card.weekly-order-card .data-table-container {
+  background: #ffffff;
+  border-color: #bfdbfe;
+}
+.card.weekly-order-card .card-title {
+  color: #1e3a8a;
+}
+
 /* 저장된 발주/주문 입고 체크리스트 스타일 */
 .saved-batch-box {
   border: 1.5px solid #cbd5e1;
