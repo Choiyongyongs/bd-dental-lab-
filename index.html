@@ -1005,41 +1005,208 @@
   <link rel="stylesheet" href="materials-lunch.css?v=1798330000000">
   <link rel="stylesheet" href="shade.css?v=1797991000000">
   <link rel="stylesheet" href="counseling.css?v=1797999500000">
+  <link rel="stylesheet" href="home.css?v=1798601000000">
   <script src="materials.js?v=1798330000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
   <script src="shade.js?v=1797991000000"></script>
   <script src="counseling.js?v=1798082000000"></script>
+  <script src="home.js?v=1798601000000"></script>
 </head>
 <body>
-<div class="container">
-  
-  <!-- 상단 네비게이션 탭 -->
-  <div class="top-nav">
-    <div class="app-title-area">
-      <h1 class="app-title">서울비디치과기공실</h1>
-      <span class="app-badge">통합 v3.0</span>
+<div class="app-shell">
+
+  <!-- 모바일/태블릿 상단 네비게이션 바 (960px 이하에서만 표시) -->
+  <header class="mobile-topbar">
+    <button type="button" class="mobile-menu-btn" onclick="openMobileSidebar()" aria-label="메뉴 열기">
+      ☰ 메뉴
+    </button>
+    <div class="mobile-topbar-center" onclick="switchTab('home')" style="cursor: pointer;">
+      <span class="mobile-topbar-title">서울비디치과기공실</span>
     </div>
-    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <span id="mobile-active-tab-label" class="mobile-active-tab-pill">🏠 홈</span>
+  </header>
+
+  <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="closeMobileSidebar()"></div>
+
+  <!-- 좌측 세로 사이드바 메뉴 -->
+  <aside class="app-sidebar" id="app-sidebar">
+    <div class="sidebar-brand-row">
+      <button type="button" class="sidebar-brand-btn" onclick="switchTab('home')" title="홈 화면으로 이동">
+        <span class="sidebar-brand-logo">BD</span>
+        <span class="sidebar-brand-texts">
+          <span class="sidebar-brand-title">서울비디치과기공실</span>
+          <span class="sidebar-brand-sub">통합 시스템 v3.1</span>
+        </span>
+      </button>
+      <button type="button" id="sidebar-collapse-btn" class="sidebar-collapse-btn" onclick="toggleDesktopSidebarCollapse()" title="사이드바 메뉴 접기">◀</button>
+      <button type="button" class="sidebar-mobile-close-btn" onclick="closeMobileSidebar()" aria-label="메뉴 닫기">✕</button>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="주 메뉴">
+      <!-- 홈 -->
+      <div class="sidebar-section">
+        <button type="button" class="tab-btn nav-home-btn active" data-tab="home" aria-current="page" onclick="switchTab('home')" title="홈">
+          <span class="tab-icon" aria-hidden="true">🏠</span>
+          <span class="tab-text">홈</span>
+        </button>
+      </div>
+
+      <!-- 큰 메뉴 1: 인사 -->
+      <div class="sidebar-section">
+        <button type="button" class="nav-group-trigger" id="nav-trigger-hr" aria-expanded="true" aria-controls="nav-group-hr" onclick="toggleNavGroup('hr')" title="인사 메뉴 접기/펼치기">
+          <span class="nav-group-trigger-left">
+            <span class="nav-group-dot hr" aria-hidden="true"></span>
+            <span>인사</span>
+          </span>
+          <span class="nav-group-chevron" aria-hidden="true">▾</span>
+        </button>
+        <div id="nav-group-hr" class="nav-group-items" role="group" aria-labelledby="nav-trigger-hr">
+          <button type="button" class="tab-btn" data-tab="calendar" onclick="switchTab('calendar')" title="근무표">
+            <span class="tab-icon" aria-hidden="true">📅</span>
+            <span class="tab-text">근무표</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="leave" onclick="switchTab('leave')" title="연차">
+            <span class="tab-icon" aria-hidden="true">🌴</span>
+            <span class="tab-text">연차</span>
+            <span id="nav-leave-pending-pill" class="nav-item-badge" style="display: none;">대기 0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="overtime" onclick="switchTab('overtime')" title="연장">
+            <span class="tab-icon" aria-hidden="true">⏰</span>
+            <span class="tab-text">연장</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="stats" onclick="switchTab('stats')" title="통계">
+            <span class="tab-icon" aria-hidden="true">📊</span>
+            <span class="tab-text">통계</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="counseling" onclick="switchTab('counseling')" title="면담">
+            <span class="tab-icon" aria-hidden="true">💬</span>
+            <span class="tab-text">면담</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 큰 메뉴 2: 업무 -->
+      <div class="sidebar-section">
+        <button type="button" class="nav-group-trigger" id="nav-trigger-work" aria-expanded="true" aria-controls="nav-group-work" onclick="toggleNavGroup('work')" title="업무 메뉴 접기/펼치기">
+          <span class="nav-group-trigger-left">
+            <span class="nav-group-dot work" aria-hidden="true"></span>
+            <span>업무</span>
+          </span>
+          <span class="nav-group-chevron" aria-hidden="true">▾</span>
+        </button>
+        <div id="nav-group-work" class="nav-group-items" role="group" aria-labelledby="nav-trigger-work">
+          <button type="button" class="tab-btn" data-tab="material" onclick="switchTab('material')" title="재료">
+            <span class="tab-icon" aria-hidden="true">📦</span>
+            <span class="tab-text">재료</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="equipment" onclick="switchTab('equipment')" title="장비">
+            <span class="tab-icon" aria-hidden="true">⚙️</span>
+            <span class="tab-text">장비</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="shade" onclick="switchTab('shade')" title="보정">
+            <span class="tab-icon" aria-hidden="true">🎨</span>
+            <span class="tab-text">보정</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="confirm" onclick="switchTab('confirm')" title="컨펌">
+            <span class="tab-icon" aria-hidden="true">🦷</span>
+            <span class="tab-text">컨펌</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
       <div id="cloud-status-badge" class="cloud-status disconnected" title="Supabase 데이터베이스 연결 상태">
         <span class="status-dot"></span>
         <span id="cloud-status-text">DB 연결 확인 중...</span>
       </div>
-      <div class="nav-tabs">
-        <button class="tab-btn active" onclick="switchTab('calendar')"><span class="tab-icon">📅</span><span class="tab-text">근무표</span></button>
-        <button class="tab-btn" onclick="switchTab('leave')"><span class="tab-icon">🌴</span><span class="tab-text">연차</span></button>
-        <button class="tab-btn" onclick="switchTab('overtime')"><span class="tab-icon">⏰</span><span class="tab-text">연장</span></button>
-        <button class="tab-btn" onclick="switchTab('stats')"><span class="tab-icon">📊</span><span class="tab-text">통계</span></button>
-        <button class="tab-btn" onclick="switchTab('material')"><span class="tab-icon">📦</span><span class="tab-text">재료</span></button>
-        <button class="tab-btn" onclick="switchTab('equipment')"><span class="tab-icon">⚙️</span><span class="tab-text">장비</span></button>
-        <button class="tab-btn" onclick="switchTab('shade')"><span class="tab-icon">🎨</span><span class="tab-text">보정</span></button>
-        <button class="tab-btn" onclick="switchTab('counseling')"><span class="tab-icon">💬</span><span class="tab-text">면담</span></button>
-        <button class="tab-btn" onclick="switchTab('confirm')"><span class="tab-icon">🦷</span><span class="tab-text">컨펌</span></button>
-      </div>
+    </div>
+  </aside>
+
+  <!-- 우측 메인 컨텐츠 영역 -->
+  <main class="container app-main" id="app-main-container">
+
+  <!-- 0. 홈 탭 (공지사항 + 오늘 근무 현황 + 기공실·치과 일정 달력) -->
+  <div id="tab-home" class="tab-content active">
+    <div class="home-dashboard-stack">
+
+      <!-- (1) 상단: 공지사항 -->
+      <section class="home-section-card" aria-label="공지사항">
+        <div class="home-section-header">
+          <div class="home-section-title">
+            <span>📢 공지사항</span>
+            <span id="home-notice-count-badge" class="app-badge">0건</span>
+          </div>
+          <div class="controls">
+            <button type="button" class="btn-primary" onclick="openHomeNoticeModal()">➕ 공지 등록</button>
+          </div>
+        </div>
+        <div id="home-notice-list" class="home-notice-list"></div>
+      </section>
+
+      <!-- (2) 중단: 오늘의 근무 현황 (출근 / 연차 / 휴무) -->
+      <section class="home-section-card" aria-label="오늘의 근무 현황">
+        <div class="home-section-header">
+          <div id="home-today-date-title" class="home-section-title" style="flex-wrap: wrap;">
+            <span>👥 오늘의 근무 현황</span>
+          </div>
+          <div class="controls">
+            <button type="button" onclick="shiftHomeStatusDate(-1)" style="padding: 6px 11px; font-size: 12.5px;">◀ 이전 날</button>
+            <button type="button" onclick="shiftHomeStatusDate(0)" style="padding: 6px 11px; font-size: 12.5px; font-weight: 800; background: #fff7ed; color: #c2410c; border: 1.5px solid #fdba74;">📍 오늘</button>
+            <button type="button" onclick="shiftHomeStatusDate(1)" style="padding: 6px 11px; font-size: 12.5px;">다음 날 ▶</button>
+            <button type="button" onclick="switchTab('calendar')" style="padding: 6px 11px; font-size: 12.5px; color: #2563eb; border-color: #bfdbfe; background: #eff6ff;">근무표 전체보기 →</button>
+          </div>
+        </div>
+        <div id="home-today-status-body"></div>
+      </section>
+
+      <!-- (3) 하단: 기공실 · 치과 이벤트 달력 -->
+      <section class="home-section-card" aria-label="기공실 및 치과 이벤트 달력">
+        <div class="home-section-header" style="margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <div class="home-section-title">
+              <span>🗓️ 기공실 · 치과 달력</span>
+              <span id="home-lab-cal-month-title" style="color: #2563eb; margin-left: 4px;">2026년 12월</span>
+            </div>
+            <div class="lab-event-filter-bar">
+              <button type="button" class="lab-filter-chip active" data-cat="ALL" onclick="setHomeCalCategoryFilter('ALL')">전체</button>
+              <button type="button" class="lab-filter-chip cat-lab" data-cat="lab" onclick="setHomeCalCategoryFilter('lab')">🔬 기공실</button>
+              <button type="button" class="lab-filter-chip cat-clinic" data-cat="clinic" onclick="setHomeCalCategoryFilter('clinic')">🦷 치과</button>
+              <button type="button" class="lab-filter-chip cat-both" data-cat="both" onclick="setHomeCalCategoryFilter('both')">🏥 공통</button>
+            </div>
+          </div>
+          <div class="controls">
+            <button type="button" class="btn-primary" onclick="openHomeEventModal()">➕ 이벤트 등록</button>
+            <button type="button" onclick="changeHomeCalMonth(-1)">◀ 이전 달</button>
+            <button type="button" onclick="goTodayHomeCal()" style="font-weight: 800; background: #fff7ed; color: #c2410c; border: 1.5px solid #fdba74;">📍 오늘</button>
+            <button type="button" onclick="changeHomeCalMonth(1)">다음 달 ▶</button>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12.5px; color: #475569;">
+          <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+            <span style="display: flex; align-items: center; gap: 5px;"><span style="width: 12px; height: 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-left: 3px solid #2563eb; border-radius: 3px;"></span> 기공실 일정</span>
+            <span style="display: flex; align-items: center; gap: 5px;"><span style="width: 12px; height: 12px; background: #f0fdfa; border: 1px solid #99f6e4; border-left: 3px solid #0d9488; border-radius: 3px;"></span> 치과 일정</span>
+            <span style="display: flex; align-items: center; gap: 5px;"><span style="width: 12px; height: 12px; background: #f5f3ff; border: 1px solid #ddd6fe; border-left: 3px solid #7c3aed; border-radius: 3px;"></span> 공통 일정</span>
+          </div>
+          <span style="font-size: 12px; color: #64748b;">💡 날짜 칸 클릭 시 새 일정 등록 · 일정 배지 클릭 시 상세/수정</span>
+        </div>
+
+        <table class="calendar home-lab-calendar">
+          <thead>
+            <tr>
+              <th>일</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th>
+            </tr>
+          </thead>
+          <tbody id="home-lab-calendar-body"></tbody>
+        </table>
+      </section>
+
     </div>
   </div>
 
   <!-- 1. 근무표 탭 -->
-  <div id="tab-calendar" class="tab-content active">
+  <div id="tab-calendar" class="tab-content">
     <div class="header" style="align-items: flex-end; min-height: 72px;">
       <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 2px;">
         <div class="title" id="current-month-display" style="margin: 0;">2026년 9월</div>
@@ -1658,6 +1825,104 @@
     <div id="counseling-root"></div>
   </div>
 
+  </main>
+</div>
+
+<!-- 홈 공지사항 등록/수정 모달 -->
+<div class="modal-overlay" id="home-notice-modal">
+  <div class="modal-card" style="width: 500px; max-width: 94%;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+      <h3 id="home-notice-modal-title" style="margin: 0;">📢 새 공지사항 등록</h3>
+      <button type="button" onclick="closeHomeNoticeModal()" style="padding: 4px 9px; font-size: 13px;">✕</button>
+    </div>
+    <form onsubmit="handleHomeNoticeSubmit(event)">
+      <input type="hidden" id="home-notice-id" value="" />
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+        <div class="form-group">
+          <label for="home-notice-target">대상 구분</label>
+          <select id="home-notice-target">
+            <option value="all">전체 공지</option>
+            <option value="lab">기공실</option>
+            <option value="clinic">치과</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="home-notice-author">작성자 (선택)</label>
+          <input type="text" id="home-notice-author" placeholder="예: 기공실장" />
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom: 12px;">
+        <label for="home-notice-title-input">공지 제목</label>
+        <input type="text" id="home-notice-title-input" required placeholder="공지 제목을 입력하세요" />
+      </div>
+      <div class="form-group" style="margin-bottom: 12px;">
+        <label for="home-notice-content-input">상세 내용 (선택)</label>
+        <textarea id="home-notice-content-input" rows="4" placeholder="전달할 상세 내용을 입력하세요" style="resize: vertical; font-family: inherit;"></textarea>
+      </div>
+      <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; color: #1e3a8a; cursor: pointer;">
+        <input type="checkbox" id="home-notice-pinned" checked style="width: 16px; height: 16px; accent-color: #2563eb;" />
+        <span>📌 상단 중요 공지로 고정 (기본 펼쳐서 표시)</span>
+      </label>
+      <div class="modal-footer">
+        <button type="button" onclick="closeHomeNoticeModal()">취소</button>
+        <button type="submit" class="btn-primary">💾 저장</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 홈 기공실 · 치과 이벤트 등록/수정 모달 -->
+<div class="modal-overlay" id="home-event-modal">
+  <div class="modal-card" style="width: 480px; max-width: 94%;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+      <h3 id="home-event-modal-title" style="margin: 0;">➕ 기공실 · 치과 새 이벤트 등록</h3>
+      <button type="button" onclick="closeHomeEventModal()" style="padding: 4px 9px; font-size: 13px;">✕</button>
+    </div>
+    <form onsubmit="handleHomeEventSubmit(event)">
+      <input type="hidden" id="home-event-id" value="" />
+      <div style="display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 10px; margin-bottom: 12px;">
+        <div class="form-group">
+          <label for="home-event-category">일정 구분</label>
+          <select id="home-event-category">
+            <option value="lab">🔬 기공실 일정</option>
+            <option value="clinic">🦷 치과 일정</option>
+            <option value="both">🏥 공통 일정 (기공실+치과)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="home-event-time">시간 (선택)</label>
+          <input type="text" id="home-event-time" placeholder="예: 13:00, 점심" />
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+        <div class="form-group">
+          <label for="home-event-start-date">시작 날짜</label>
+          <input type="date" id="home-event-start-date" required onchange="onHomeEventStartDateChange()" />
+        </div>
+        <div class="form-group">
+          <label for="home-event-end-date">종료 날짜</label>
+          <input type="date" id="home-event-end-date" required />
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom: 12px;">
+        <label for="home-event-title">이벤트 제목</label>
+        <input type="text" id="home-event-title" required placeholder="예: 밀링기 정기점검, 치과 전체 회의, 휴진 등" />
+      </div>
+      <div class="form-group" style="margin-bottom: 8px;">
+        <label for="home-event-memo">상세 메모 (선택)</label>
+        <textarea id="home-event-memo" rows="3" placeholder="참고할 세부 사항이 있으면 적어주세요" style="resize: vertical; font-family: inherit;"></textarea>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <div>
+          <button type="button" id="home-event-delete-btn" class="btn-danger" onclick="deleteCurrentHomeEvent()" style="display: none;">🗑️ 일정 삭제</button>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" onclick="closeHomeEventModal()">취소</button>
+          <button type="submit" class="btn-primary">💾 저장</button>
+        </div>
+      </div>
+    </form>
+  </div>
 </div>
 
 <!-- 장비 캘리브레이션 일자 선택 모달 -->
@@ -2364,7 +2629,8 @@
 
     setupFirestoreListeners();
 
-    // 재료, 장비 모듈 Supabase 리스너 등록
+    // 홈(공지/일정), 재료, 장비 모듈 Supabase 리스너 등록
+    if (typeof setupHomeFirestoreListeners === 'function') setupHomeFirestoreListeners();
     if (typeof setupMaterialFirestoreListeners === 'function') setupMaterialFirestoreListeners();
     if (typeof setupEquipmentFirestoreListeners === 'function') setupEquipmentFirestoreListeners();
 
@@ -2375,10 +2641,15 @@
   }
 
   function renderCurrentActiveTab() {
+    if (typeof updateSidebarPendingLeaveBadge === 'function') {
+      updateSidebarPendingLeaveBadge();
+    }
     const activeTab = document.querySelector('.tab-content.active');
     if (!activeTab) return;
     const id = activeTab.id;
-    if (id === 'tab-calendar') {
+    if (id === 'tab-home') {
+      if (typeof renderHomeTab === 'function') renderHomeTab(false);
+    } else if (id === 'tab-calendar') {
       renderMemberFilterChips();
       renderCalendar();
     } else if (id === 'tab-leave') renderLeaveTab();
@@ -3231,6 +3502,9 @@
 
   function saveStoredLeaves(list) {
     localStorage.setItem('duty_leaves_list', JSON.stringify(list));
+    if (typeof updateSidebarPendingLeaveBadge === 'function') {
+      updateSidebarPendingLeaveBadge();
+    }
     if (window.SupabaseDB) {
       syncListToFirestore('leaves', list);
     }
@@ -3271,11 +3545,23 @@
      3. 탭 전환 처리
      ========================================================================= */
   function switchTab(tabId) {
-    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.classList.remove('active');
+      btn.removeAttribute('aria-current');
+    });
     document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
 
-    const activeBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick').includes(tabId));
-    if (activeBtn) activeBtn.classList.add('active');
+    const activeBtn = Array.from(document.querySelectorAll('.tab-btn')).find(
+      b => b.dataset.tab === tabId || (b.getAttribute('onclick') || '').includes(`'${tabId}'`)
+    );
+    if (activeBtn) {
+      activeBtn.classList.add('active');
+      activeBtn.setAttribute('aria-current', 'page');
+    }
+
+    if (typeof syncSidebarNavHighlight === 'function') {
+      syncSidebarNavHighlight(tabId);
+    }
 
     const target = document.getElementById(`tab-${tabId}`);
     if (target) target.classList.add('active');
@@ -3302,7 +3588,9 @@
     const curY = today.getFullYear();
     const curM = today.getMonth();
 
-    if (tabId === 'calendar') {
+    if (tabId === 'home') {
+      if (typeof renderHomeTab === 'function') renderHomeTab(true);
+    } else if (tabId === 'calendar') {
       currentYear = curY;
       currentMonth = curM;
       renderCalendar();
@@ -7161,6 +7449,8 @@
       leaveGrants: getAllStoredLeaveGrants(),
       hireDates: getStoredHireDates(),
       swaps: getStoredSwaps(),
+      homeNotices: (typeof homeNotices !== 'undefined' && Array.isArray(homeNotices)) ? homeNotices : [],
+      homeLabEvents: (typeof homeLabEvents !== 'undefined' && Array.isArray(homeLabEvents)) ? homeLabEvents : [],
       exportedAt: new Date().toISOString()
     };
     const jsonStr = JSON.stringify(data, null, 2);
@@ -7199,6 +7489,14 @@
           }
         }
         if (parsed.swaps) saveStoredSwaps(parsed.swaps);
+        if (Array.isArray(parsed.homeNotices) && typeof saveStoredHomeNotices === 'function') {
+          homeNotices = parsed.homeNotices;
+          saveStoredHomeNotices();
+        }
+        if (Array.isArray(parsed.homeLabEvents) && typeof saveStoredHomeLabEvents === 'function') {
+          homeLabEvents = parsed.homeLabEvents;
+          saveStoredHomeLabEvents();
+        }
         if (parsed.excelRenames) {
           applyMemberRenamesToExcelData(parsed.excelRenames);
         }
@@ -7233,6 +7531,7 @@
   initExcelDataRenames();
   recoverAndNormalizeYonghee();
   renderCalendar();
+  if (typeof initHomeModule === 'function') initHomeModule();
   initFirebase();
   enableHorizontalWheelScroll('leave-member-summary-cards');
   enableHorizontalWheelScroll('ot-member-summary-cards');
@@ -7241,20 +7540,25 @@
   if (typeof initShadeModule === 'function') initShadeModule();
   if (typeof initCounselingModule === 'function') initCounselingModule();
 
-  // 새로고침 시 마지막으로 보고 있던 탭(재료·장비·보정·면담·컨펌 등) 자동 복원
+  // 새로고침 시 마지막으로 보고 있던 탭(홈·근무표·재료·장비·보정·면담·컨펌 등) 자동 복원
   (function restoreActiveTabOnLoad() {
-    const validTabs = ['calendar', 'leave', 'overtime', 'stats', 'material', 'equipment', 'shade', 'counseling', 'confirm'];
+    const validTabs = ['home', 'calendar', 'leave', 'overtime', 'stats', 'material', 'equipment', 'shade', 'counseling', 'confirm'];
     const hashTab = (window.location.hash || '').replace(/^#/, '').trim();
     let savedTab = '';
+    let isFirstV31Visit = false;
     try {
+      if (!localStorage.getItem('bd_nav_v31_initialized')) {
+        localStorage.setItem('bd_nav_v31_initialized', '1');
+        isFirstV31Visit = true;
+      }
       savedTab = localStorage.getItem('bd_active_tab') || '';
     } catch (e) {}
+
     const targetTab = validTabs.includes(hashTab)
       ? hashTab
-      : (validTabs.includes(savedTab) ? savedTab : 'calendar');
-    if (targetTab && targetTab !== 'calendar') {
-      switchTab(targetTab);
-    }
+      : (isFirstV31Visit ? 'home' : (validTabs.includes(savedTab) ? savedTab : 'home'));
+
+    switchTab(targetTab);
   })();
 
 </script>

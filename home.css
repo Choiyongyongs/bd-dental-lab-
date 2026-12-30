@@ -1,0 +1,950 @@
+/* =========================================================================
+   BD Dental Lab - 좌측 세로 사이드바 & 홈 대시보드 스타일 (home.css)
+   기존 색상 팔레트(--primary, --work-*, --leave-*, --off-*, --border) 완벽 통일
+   ========================================================================= */
+
+/* 1. 전체 앱 2단 셸 레이아웃 (좌측 세로 메뉴 + 우측 메인 컨텐츠) */
+.app-shell {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  width: 100%;
+  max-width: 1940px;
+  margin: 0 auto;
+}
+
+.app-sidebar {
+  width: 226px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 14px;
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px);
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 12px 14px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+  transition: width 0.2s ease, padding 0.2s ease;
+  z-index: 40;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.app-sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+.app-sidebar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.app-main.container {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  border: 1px solid var(--border);
+}
+
+/* 사이드바 상단 브랜드 영역 */
+.sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px 14px;
+  margin-bottom: 10px;
+  border-bottom: 1.5px solid #f1f5f9;
+}
+
+.sidebar-brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent !important;
+  border: none !important;
+  padding: 4px 2px !important;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+}
+.sidebar-brand-btn:hover {
+  opacity: 0.88;
+}
+
+.sidebar-brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  letter-spacing: -0.5px;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.28);
+}
+
+.sidebar-brand-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sidebar-brand-title {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-brand-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #4f46e5;
+}
+
+.sidebar-collapse-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.sidebar-collapse-btn:hover {
+  background: #eff6ff;
+  color: #2563eb;
+  border-color: #bfdbfe;
+}
+
+.sidebar-mobile-close-btn {
+  display: none;
+  width: 30px;
+  height: 30px;
+  padding: 0 !important;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* 사이드바 네비게이션 트리 */
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 큰 메뉴 (인사 / 업무) 헤더 버튼 */
+.nav-group-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px !important;
+  border: none !important;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.nav-group-trigger:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.nav-group-trigger.has-active {
+  background: #f1f5f9;
+  color: #1e3a8a;
+}
+.nav-group-trigger-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.nav-group-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.nav-group-dot.hr {
+  background: #2563eb;
+}
+.nav-group-dot.work {
+  background: #0d9488;
+}
+.nav-group-chevron {
+  font-size: 11px;
+  color: #94a3b8;
+  transition: transform 0.18s ease;
+}
+.nav-group-trigger[aria-expanded="false"] .nav-group-chevron {
+  transform: rotate(-90deg);
+}
+
+.nav-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 6px;
+  margin-left: 6px;
+  border-left: 1.5px solid #e2e8f0;
+}
+.nav-group-items[hidden] {
+  display: none !important;
+}
+
+/* 개별 세로 탭 버튼 (.tab-btn 기존 클래스 호환 유지) */
+.sidebar-nav .tab-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+  color: #475569;
+  cursor: pointer;
+  position: relative;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-nav .tab-btn.nav-home-btn {
+  padding: 10px 12px;
+  font-size: 14.5px;
+  font-weight: 800;
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #1e293b;
+}
+
+.sidebar-nav .tab-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: transparent;
+}
+
+/* 현재 선택된 메뉴 표시 (색상 + 좌측 액센트 바 + 테두리 동시 적용으로 높은 가독성 보장) */
+.sidebar-nav .tab-btn.active,
+.sidebar-nav .tab-btn[aria-current="page"] {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+  font-weight: 800;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.08);
+}
+
+.sidebar-nav .tab-btn.active::before,
+.sidebar-nav .tab-btn[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 6px;
+  bottom: 6px;
+  width: 3.5px;
+  border-radius: 0 4px 4px 0;
+  background: #2563eb;
+}
+
+.sidebar-nav .tab-btn:focus-visible,
+.nav-group-trigger:focus-visible {
+  outline: 2.5px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.sidebar-nav .tab-icon {
+  font-size: 16.5px;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.sidebar-nav .tab-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-item-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+  flex-shrink: 0;
+}
+
+/* 사이드바 하단 DB 연결 상태 푸터 */
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1.5px solid #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-footer .cloud-status {
+  width: 100%;
+  justify-content: center;
+  font-size: 11.5px;
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+
+/* 데스크톱 사이드바 접기(아이콘 레일) 모드 */
+@media (min-width: 961px) {
+  body.sidebar-collapsed .app-sidebar {
+    width: 70px;
+    padding: 14px 8px;
+  }
+  body.sidebar-collapsed .sidebar-brand-texts,
+  body.sidebar-collapsed .sidebar-nav .tab-text,
+  body.sidebar-collapsed .nav-item-badge,
+  body.sidebar-collapsed .nav-group-chevron,
+  body.sidebar-collapsed #cloud-status-text {
+    display: none !important;
+  }
+  body.sidebar-collapsed .sidebar-brand-row {
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+  body.sidebar-collapsed .sidebar-brand-btn {
+    justify-content: center;
+  }
+  body.sidebar-collapsed .nav-group-trigger {
+    justify-content: center;
+    padding: 5px 2px !important;
+    font-size: 11px;
+  }
+  body.sidebar-collapsed .nav-group-trigger-left {
+    gap: 3px;
+  }
+  body.sidebar-collapsed .nav-group-items {
+    padding-left: 0;
+    margin-left: 0;
+    border-left: none;
+    display: flex !important;
+  }
+  body.sidebar-collapsed .sidebar-nav .tab-btn {
+    justify-content: center;
+    padding: 10px 0;
+  }
+  body.sidebar-collapsed .sidebar-footer .cloud-status {
+    padding: 7px 0;
+  }
+}
+
+/* 컨펌 탭 풀화면 모드 + 좌측 세로 사이드바 호환 */
+body.confirm-fullmode .app-shell {
+  max-width: 100vw;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  gap: 0;
+  margin: 0;
+}
+body.confirm-fullmode .app-sidebar {
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border-top: none;
+  border-bottom: none;
+  border-left: none;
+  border-right: 1.5px solid #e2e8f0;
+  box-shadow: none;
+}
+body.confirm-fullmode .app-main.container {
+  height: 100vh;
+  height: 100dvh;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+/* 모바일/태블릿 상단 바 & 슬라이드 드로어 (960px 이하) */
+.mobile-topbar {
+  display: none;
+}
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 1440px) {
+  .app-shell {
+    gap: 12px;
+  }
+  .app-sidebar {
+    width: 206px;
+    top: 10px;
+    max-height: calc(100dvh - 20px);
+  }
+}
+
+@media (max-width: 960px) {
+  .app-shell {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 10px 14px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    position: sticky;
+    top: 6px;
+    z-index: 50;
+  }
+
+  .mobile-menu-btn {
+    padding: 7px 11px !important;
+    font-size: 13.5px;
+    font-weight: 800;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+  }
+
+  .mobile-topbar-center {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mobile-topbar-title {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+  }
+
+  .mobile-active-tab-pill {
+    font-size: 12px;
+    font-weight: 800;
+    padding: 2.5px 9px;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    white-space: nowrap;
+  }
+
+  .app-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 260px;
+    max-width: 82vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0 16px 16px 0;
+    z-index: 1100;
+    transform: translateX(-104%);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.22);
+  }
+
+  body.mobile-nav-open .app-sidebar {
+    transform: translateX(0);
+  }
+
+  .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.42);
+    z-index: 1090;
+  }
+  body.mobile-nav-open .sidebar-backdrop {
+    display: block;
+  }
+
+  .sidebar-collapse-btn {
+    display: none !important;
+  }
+  .sidebar-mobile-close-btn {
+    display: inline-flex;
+  }
+
+  .app-main.container {
+    width: 100%;
+  }
+
+  body.confirm-fullmode .mobile-topbar {
+    border-radius: 0;
+    top: 0;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    flex-shrink: 0;
+  }
+  body.confirm-fullmode .app-shell {
+    gap: 0;
+  }
+  body.confirm-fullmode .app-main.container {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+/* =========================================================================
+   2. 홈 화면 (#tab-home) - 공지사항 / 오늘 근무 현황 / 기공실·치과 이벤트 달력
+   ========================================================================= */
+
+.home-dashboard-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.home-section-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.home-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.home-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.3px;
+}
+
+/* 2-1. 공지사항 리스트 */
+.home-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-notice-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.home-notice-item:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+.home-notice-item.is-pinned {
+  background: #f8faff;
+  border-color: #bfdbfe;
+  border-left: 4px solid #2563eb;
+}
+
+.home-notice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.home-notice-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.notice-pin-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  white-space: nowrap;
+}
+
+.notice-target-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.notice-target-badge.all {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+.notice-target-badge.lab {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+.notice-target-badge.clinic {
+  background: #f0fdfa;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+}
+
+.home-notice-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0f172a;
+  word-break: keep-all;
+}
+
+.home-notice-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.home-notice-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e8f0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #334155;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.home-notice-empty {
+  text-align: center;
+  padding: 20px 12px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  color: #64748b;
+  font-size: 13.5px;
+}
+
+/* 2-2. 오늘의 근무 현황 (출근 / 연차 / 휴무 3열 카드 - 기존 근무표 색상 완벽 통일) */
+.today-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.today-status-box {
+  border-radius: 12px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 104px;
+}
+
+.today-status-box.work {
+  background: var(--work-bg);
+  border: 1.5px solid var(--work-border);
+}
+.today-status-box.leave {
+  background: var(--leave-bg);
+  border: 1.5px solid var(--leave-border);
+}
+.today-status-box.off {
+  background: var(--off-bg);
+  border: 1.5px solid var(--off-border);
+}
+
+.today-status-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.today-status-label {
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.today-status-box.work .today-status-label { color: var(--work-text); }
+.today-status-box.leave .today-status-label { color: var(--leave-text); }
+.today-status-box.off .today-status-label { color: var(--off-text); }
+
+.today-status-count {
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+}
+.today-status-box.work .today-status-count { color: var(--work-text); border: 1px solid var(--work-border); }
+.today-status-box.leave .today-status-count { color: var(--leave-text); border: 1px solid var(--leave-border); }
+.today-status-box.off .today-status-count { color: var(--off-text); border: 1px solid var(--off-border); }
+
+.today-person-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.today-person-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.today-status-box.work .today-person-chip {
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+.today-status-box.leave .today-person-chip {
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+.today-status-box.off .today-person-chip {
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.today-person-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.today-empty-text {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.72;
+  padding: 4px 0;
+}
+.today-status-box.work .today-empty-text { color: var(--work-text); }
+.today-status-box.leave .today-empty-text { color: var(--leave-text); }
+.today-status-box.off .today-empty-text { color: var(--off-text); }
+
+@media (max-width: 860px) {
+  .today-status-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .today-status-box {
+    min-height: auto;
+    padding: 12px 14px;
+  }
+}
+
+/* 2-3. 기공실 · 치과 이벤트 달력 */
+.lab-event-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lab-filter-chip {
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+}
+.lab-filter-chip:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.lab-filter-chip.active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+.lab-filter-chip.active.cat-lab {
+  background: #2563eb;
+  border-color: #1d4ed8;
+}
+.lab-filter-chip.active.cat-clinic {
+  background: #0d9488;
+  border-color: #0f766e;
+}
+.lab-filter-chip.active.cat-both {
+  background: #7c3aed;
+  border-color: #6d28d9;
+}
+
+.home-lab-calendar td {
+  height: 132px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.home-lab-calendar td:hover {
+  background: #f8fafc;
+}
+
+.home-cal-add-hint {
+  opacity: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 5px;
+  padding: 1px 5px;
+  transition: opacity 0.15s ease;
+}
+.home-lab-calendar td:hover .home-cal-add-hint {
+  opacity: 1;
+}
+
+.lab-event-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3.5px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  word-break: keep-all;
+  overflow: hidden;
+  transition: transform 0.1s ease, box-shadow 0.12s ease;
+}
+.lab-event-badge:hover {
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.1);
+  transform: translateY(-0.5px);
+}
+
+.lab-event-badge.cat-lab {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  border-left: 3.5px solid #2563eb;
+}
+.lab-event-badge.cat-clinic {
+  background: #f0fdfa;
+  color: #115e59;
+  border: 1px solid #99f6e4;
+  border-left: 3.5px solid #0d9488;
+}
+.lab-event-badge.cat-both {
+  background: #f5f3ff;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
+  border-left: 3.5px solid #7c3aed;
+}
+
+.lab-event-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 0.5px 4px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.lab-event-title-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .home-section-card {
+    padding: 14px 12px;
+  }
+  .home-lab-calendar td {
+    height: 112px;
+    min-height: 112px;
+  }
+  .lab-event-tag {
+    display: none;
+  }
+  .lab-event-badge {
+    font-size: 10.5px;
+    padding: 2px 4px;
+  }
+  .home-cal-add-hint {
+    display: none;
+  }
+}
