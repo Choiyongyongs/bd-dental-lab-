@@ -1528,9 +1528,9 @@ function renderMaterialSavedHistory() {
           statusBtnClass = 'checked';
           statusBtnTitle = '클릭 시 입고완료 해제';
         } else if (st.isPartial) {
-          statusBtnLabel = '✅ 완료';
+          statusBtnLabel = '✅ 부분완료';
           statusBtnClass = 'partial';
-          statusBtnTitle = `도착한 ${st.receivedQty}개만 입고 완료 처리하고, 남은 ${st.remainQty}개는 목록에 유지합니다`;
+          statusBtnTitle = `도착한 ${st.receivedQty}개만 부분 입고 완료 처리하고, 남은 ${st.remainQty}개는 목록에 유지합니다`;
         } else if (st.totalQty > 1) {
           statusBtnLabel = '⬜ 전량완료';
           statusBtnClass = 'pending';
