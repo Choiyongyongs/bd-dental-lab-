@@ -1459,20 +1459,13 @@ function renderMaterialSavedHistory() {
       else if (st.isPartial) partialCnt += 1;
     });
 
-    const batchRemainUnits = Math.max(0, batchTotalUnits - batchReceivedUnits);
     const allReceived = totalCnt > 0 && fullCnt === totalCnt;
-    const hasAnyReceived = batchReceivedUnits > 0;
     const dateLabel = formatSavedDateTime(batch.savedAt);
     const isCollapsed = collapsedSavedBatchIds.has(batch.id);
 
-    let statusBadge = '';
-    if (allReceived) {
-      statusBadge = `<span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🎉 전체 입고완료 (${batchReceivedUnits}/${batchTotalUnits}개)</span>`;
-    } else if (hasAnyReceived) {
-      statusBadge = `<span style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🌗 부분 입고중 (도착 ${batchReceivedUnits}/${batchTotalUnits}개 · 미입고 ${batchRemainUnits}개 남음)</span>`;
-    } else {
-      statusBadge = `<span style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">📦 입고 대기중 (미입고 ${batchRemainUnits}개)</span>`;
-    }
+    const statusBadge = allReceived
+      ? `<span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🎉 전체 입고완료 (${fullCnt}/${totalCnt})</span>`
+      : `<span style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">📦 입고 확인중 (${fullCnt}/${totalCnt})</span>`;
 
     // 날짜 안에서 카테고리별로 그룹핑 (원본 인덱스 보존)
     const batchGrouped = new Map();
@@ -1488,18 +1481,11 @@ function renderMaterialSavedHistory() {
       if (!entries || entries.length === 0) return;
       const catStyle = getCategoryBadgeStyle(cat);
       let catFullCnt = 0;
-      let catTotalUnits = 0;
-      let catRecUnits = 0;
       entries.forEach(e => {
         const st = getSavedItemQtyState(e.it);
         if (st.isFull) catFullCnt += 1;
-        catTotalUnits += st.totalQty;
-        catRecUnits += st.receivedQty;
       });
-      const catRemainUnits = Math.max(0, catTotalUnits - catRecUnits);
-      const catSummaryText = catRemainUnits > 0
-        ? `(${catFullCnt}/${entries.length}품목 완료 · 도착 ${catRecUnits}/${catTotalUnits}개 · 미입고 ${catRemainUnits}개)`
-        : `(${entries.length}/${entries.length}품목 · 총 ${catTotalUnits}개 입고완료)`;
+      const catSummaryText = `(${catFullCnt}/${entries.length} 입고)`;
 
       rowsHtml += `
         <div class="saved-category-group-bar">
@@ -1518,20 +1504,10 @@ function renderMaterialSavedHistory() {
 
         const rowStateClass = st.isFull ? 'is-received' : (st.isPartial ? 'is-partial' : '');
 
-        // 잔여 미입고 / 부분입고 안내 뱃지
-        let remainStatusHtml = '';
-        if (st.isFull) {
-          remainStatusHtml = `<span class="saved-qty-pill full">전량 도착 (${st.totalQty}개)</span>`;
-        } else if (st.isPartial) {
-          remainStatusHtml = `<span class="saved-qty-pill partial">도착 ${st.receivedQty}개 완료 · <strong>미입고 ${st.remainQty}개 남음</strong></span>`;
-        } else if (st.totalQty > 1) {
-          remainStatusHtml = `<span class="saved-qty-pill pending">미입고 ${st.remainQty}개</span>`;
-        }
-
-        // 도착 수량 조절 컨트롤 (수량 2개 이상이면 - / 직접입력 / + 표시, 1개면 깔끔한 수량 표시)
+        // 도착 수량 조절 컨트롤 (수량 2개 이상이면 - / 숫자입력 / + 표시, 1개면 수량 1개 표시)
         const arrivedStepperHtml = st.totalQty > 1
           ? `
-            <div class="arrived-qty-stepper" onclick="event.stopPropagation();" title="도착한 개수만큼 조절하세요 (안 온 개수는 미입고로 남습니다)">
+            <div class="arrived-qty-stepper" onclick="event.stopPropagation();" title="도착한 개수만큼 조절 후 [완료]를 누르면 해당 개수만 입고 처리되고 나머지는 목록에 남습니다">
               <span class="arrived-qty-label">도착</span>
               <button type="button" class="arrived-step-btn" onclick="changeSavedMaterialReceivedQty('${batch.id}', ${origIdx}, -1)" ${st.receivedQty <= 0 ? 'disabled' : ''}>−</button>
               <input type="number" class="arrived-qty-input" min="0" max="${st.totalQty}" value="${st.receivedQty}"
@@ -1543,33 +1519,34 @@ function renderMaterialSavedHistory() {
           `
           : `<span style="font-size: 13px; font-weight: 800; color: #1e3a8a;">수량 1개</span>`;
 
-        // 상태 버튼 및 완료분 정리/삭제 버튼
+        // 단일 상태 버튼 (중복 버튼 없이 [전량완료] <-> [완료] <-> [입고완료] 하나로 통합)
         let statusBtnLabel = '⬜ 입고대기';
         let statusBtnClass = 'pending';
+        let statusBtnTitle = '클릭 시 입고완료 처리';
         if (st.isFull) {
           statusBtnLabel = '✅ 입고완료';
           statusBtnClass = 'checked';
+          statusBtnTitle = '클릭 시 입고완료 해제';
         } else if (st.isPartial) {
-          statusBtnLabel = `✅ 나머지 ${st.remainQty}개도 완료`;
+          statusBtnLabel = '✅ 완료';
           statusBtnClass = 'partial';
+          statusBtnTitle = `도착한 ${st.receivedQty}개만 입고 완료 처리하고, 남은 ${st.remainQty}개는 목록에 유지합니다`;
         } else if (st.totalQty > 1) {
           statusBtnLabel = '⬜ 전량완료';
           statusBtnClass = 'pending';
+          statusBtnTitle = `전체 ${st.totalQty}개 모두 입고완료 처리`;
         }
 
-        let actionCleanupBtn = '';
-        if (st.isFull) {
-          actionCleanupBtn = `<button type="button" class="btn-danger order-delete-btn" onclick="event.stopPropagation(); deleteReceivedSavedMaterialItem('${batch.id}', ${origIdx})" title="입고완료된 이 재료 삭제">✕</button>`;
-        } else if (st.isPartial) {
-          actionCleanupBtn = `<button type="button" class="partial-trim-btn" onclick="event.stopPropagation(); clearArrivedPortionOfSavedItem('${batch.id}', ${origIdx})" title="도착한 ${st.receivedQty}개는 완료 정리하고, 아직 안 온 ${st.remainQty}개만 목록에 남겨둡니다">도착분(${st.receivedQty}) 정리</button>`;
-        }
+        // 전량 입고완료된 항목만 개별 삭제(✕) 표시
+        const deleteReceivedBtn = st.isFull
+          ? `<button type="button" class="btn-danger order-delete-btn" onclick="event.stopPropagation(); deleteReceivedSavedMaterialItem('${batch.id}', ${origIdx})" title="입고완료된 이 재료 삭제">✕</button>`
+          : '';
 
         return `
-          <div class="saved-check-row ${rowStateClass}" onclick="toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})" style="cursor: pointer; padding-left: 18px;">
+          <div class="saved-check-row ${rowStateClass}" onclick="handleSavedItemPrimaryAction('${batch.id}', ${origIdx})" style="cursor: pointer; padding-left: 18px;">
             <div class="order-row-top">
-              <input type="checkbox" class="custom-checkbox" ${st.isFull ? 'checked' : ''} ${st.isPartial ? 'data-indeterminate="true"' : ''} onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})" />
+              <input type="checkbox" class="custom-checkbox" ${st.isFull ? 'checked' : ''} ${st.isPartial ? 'data-indeterminate="true"' : ''} onclick="event.stopPropagation(); handleSavedItemPrimaryAction('${batch.id}', ${origIdx})" />
               <div class="order-item-title">${escapeHtml(it.name)}</div>
-              ${remainStatusHtml}
             </div>
             <div class="order-row-bottom">
               <div class="order-row-meta">
@@ -1578,10 +1555,10 @@ function renderMaterialSavedHistory() {
               </div>
               <div class="order-row-controls" style="flex-wrap: wrap; justify-content: flex-end;">
                 ${arrivedStepperHtml}
-                <button type="button" class="receive-status-btn ${statusBtnClass}" onclick="event.stopPropagation(); toggleSavedMaterialItemCheck('${batch.id}', ${origIdx})">
+                <button type="button" class="receive-status-btn ${statusBtnClass}" title="${statusBtnTitle}" onclick="event.stopPropagation(); handleSavedItemPrimaryAction('${batch.id}', ${origIdx})">
                   ${statusBtnLabel}
                 </button>
-                ${actionCleanupBtn}
+                ${deleteReceivedBtn}
               </div>
             </div>
           </div>
@@ -1589,11 +1566,9 @@ function renderMaterialSavedHistory() {
       }).join('');
     });
 
-    const deleteBtnText = partialCnt > 0
-      ? `도착분 정리/삭제(${fullCnt + partialCnt}건)`
-      : `입고완료 삭제(${fullCnt})`;
-    const deleteReceivedBatchBtn = hasAnyReceived
-      ? `<button type="button" class="btn-danger" style="padding: 4px 8px; font-size: 11.5px;" onclick="event.stopPropagation(); deleteAllReceivedItemsInBatch('${batch.id}')" title="전량 도착한 품목은 삭제하고, 부분 도착한 품목은 안 온 개수만 남겨둡니다">${deleteBtnText}</button>`
+    // 날짜 헤더에는 전량 입고완료된 항목이 있을 때만 기존 [입고완료 삭제] 버튼 표시 (도착 개수 +/- 조절 시 새 버튼 출현/줄바꿈 방지)
+    const deleteReceivedBatchBtn = fullCnt > 0
+      ? `<button type="button" class="btn-danger" style="padding: 4px 8px; font-size: 11.5px;" onclick="event.stopPropagation(); deleteAllReceivedItemsInBatch('${batch.id}')" title="이 날짜에서 입고완료 체크된 재료만 삭제">입고완료 삭제(${fullCnt})</button>`
       : '';
 
     return `
@@ -1625,15 +1600,34 @@ function renderMaterialSavedHistory() {
   });
 }
 
-function toggleSavedMaterialItemCheck(batchId, itemIdx) {
+function handleSavedItemPrimaryAction(batchId, itemIdx) {
   const batch = (materialSavedHistory || []).find(b => b.id === batchId);
   if (!batch || !Array.isArray(batch.items) || !batch.items[itemIdx]) return;
   const it = batch.items[itemIdx];
   const st = getSavedItemQtyState(it);
-  // 전량 완료 상태면 0으로 해제, 대기/부분입고 상태면 전량 완료로 전환
+
+  // 도착 수량이 일부(1 ~ total-1) 입력된 상태에서 [완료]를 누르면:
+  // 해당 개수만큼 입고 처리(통계 원수량 보존)하고, 남은 미입고 개수만 목록에 유지
+  if (st.isPartial) {
+    if (!it.originalQuantity) it.originalQuantity = st.totalQty;
+    archiveOrdersToStatsLog([it]);
+    it.quantity = st.remainQty;
+    it.receivedQty = 0;
+    it.received = false;
+    saveStoredMaterialHistory();
+    renderMaterialSavedHistory();
+    renderMaterialMasterGrid();
+    return;
+  }
+
+  // 대기(0) 상태면 전량 입고완료, 이미 전량 입고완료 상태면 해제(0)
   applySavedItemReceivedQty(it, st.isFull ? 0 : st.totalQty);
   saveStoredMaterialHistory();
   renderMaterialSavedHistory();
+}
+
+function toggleSavedMaterialItemCheck(batchId, itemIdx) {
+  handleSavedItemPrimaryAction(batchId, itemIdx);
 }
 
 function changeSavedMaterialReceivedQty(batchId, itemIdx, delta) {
