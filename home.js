@@ -854,8 +854,13 @@ function renderHomeLabCalendar() {
   };
 
   const todayKey = formatDateKey(new Date());
+  const recurringOverrideKeys = new Set(
+    (homeLabEvents || [])
+      .filter(ev => ev && ev.recurringKey)
+      .map(ev => ev.recurringKey)
+  );
   const filteredEvents = (homeLabEvents || []).filter(ev => {
-    if (!ev) return false;
+    if (!ev || ev.deleted) return false;
     if (homeCalCategoryFilter !== 'ALL' && ev.category !== homeCalCategoryFilter) return false;
     return true;
   });
@@ -899,24 +904,31 @@ function renderHomeLabCalendar() {
     }
 
     // 공휴일 제외 매주 화요일(2): 재료주문, 매주 목요일(4): 청소 기본 기공실 정기일정
+    // (클릭 시 일정 수정/삭제 창이 열리며, 해당 날짜만 개별 수정·이동·삭제 가능)
     const isLegalHoliday = !!(holidayInfo && holidayInfo.type === 'holiday');
     const showLabCategory = (homeCalCategoryFilter === 'ALL' || homeCalCategoryFilter === 'lab');
     let defaultRecurringHtml = '';
     if (!isLegalHoliday && showLabCategory) {
       if (dayOfWeek === 2) {
-        defaultRecurringHtml += `
-          <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 화요일 재료주문 (공휴일 제외 · 클릭 시 재료 메뉴로 이동)" onclick="event.stopPropagation(); switchTab('material');">
-            <span class="lab-event-tag">기공실</span>
-            <span class="lab-event-title-text">재료주문</span>
-          </div>
-        `;
+        const recKey = `rec_tue_order_${dateKey}`;
+        if (!recurringOverrideKeys.has(recKey)) {
+          defaultRecurringHtml += `
+            <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 화요일 재료주문 (클릭하여 일정 수정/삭제)" onclick="event.stopPropagation(); openHomeRecurringEventModal('${dateKey}', 'tue_order')">
+              <span class="lab-event-tag">기공실</span>
+              <span class="lab-event-title-text">재료주문</span>
+            </div>
+          `;
+        }
       } else if (dayOfWeek === 4) {
-        defaultRecurringHtml += `
-          <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 목요일 기공실 청소 (공휴일 제외)" onclick="event.stopPropagation();">
-            <span class="lab-event-tag">기공실</span>
-            <span class="lab-event-title-text">청소</span>
-          </div>
-        `;
+        const recKey = `rec_thu_clean_${dateKey}`;
+        if (!recurringOverrideKeys.has(recKey)) {
+          defaultRecurringHtml += `
+            <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 목요일 청소 (클릭하여 일정 수정/삭제)" onclick="event.stopPropagation(); openHomeRecurringEventModal('${dateKey}', 'thu_clean')">
+              <span class="lab-event-tag">기공실</span>
+              <span class="lab-event-title-text">청소</span>
+            </div>
+          `;
+        }
       }
     }
 
@@ -965,11 +977,16 @@ function renderHomeLabCalendar() {
   }
 }
 
-function openHomeEventModal(defaultDateKey = null, editEventId = null) {
+function openHomeRecurringEventModal(dateKey, recType) {
   const modal = document.getElementById('home-event-modal');
-  if (!modal) return;
+  if (!modal || !dateKey) return;
+
+  const isOrder = recType === 'tue_order';
+  const recKey = isOrder ? `rec_tue_order_${dateKey}` : `rec_thu_clean_${dateKey}`;
+  const defaultTitle = isOrder ? '재료주문' : '청소';
 
   const idInput = document.getElementById('home-event-id');
+  const recKeyInput = document.getElementById('home-event-recurring-key');
   const catSel = document.getElementById('home-event-category');
   const startInp = document.getElementById('home-event-start-date');
   const endInp = document.getElementById('home-event-end-date');
@@ -979,12 +996,45 @@ function openHomeEventModal(defaultDateKey = null, editEventId = null) {
   const modalTitle = document.getElementById('home-event-modal-title');
   const deleteBtn = document.getElementById('home-event-delete-btn');
 
-  const existing = editEventId ? (homeLabEvents || []).find(e => e.id === editEventId) : null;
+  if (modalTitle) modalTitle.textContent = '🗓️ 기공실 · 치과 일정 상세 / 수정';
+  idInput.value = '';
+  if (recKeyInput) recKeyInput.value = recKey;
+  catSel.value = 'lab';
+  startInp.value = dateKey;
+  endInp.value = dateKey;
+  timeInp.value = '';
+  titleInp.value = defaultTitle;
+  memoInp.value = '';
+  if (deleteBtn) deleteBtn.style.display = 'inline-flex';
+
+  modal.classList.add('active');
+  setTimeout(() => {
+    if (titleInp) titleInp.focus();
+  }, 80);
+}
+
+function openHomeEventModal(defaultDateKey = null, editEventId = null) {
+  const modal = document.getElementById('home-event-modal');
+  if (!modal) return;
+
+  const idInput = document.getElementById('home-event-id');
+  const recKeyInput = document.getElementById('home-event-recurring-key');
+  const catSel = document.getElementById('home-event-category');
+  const startInp = document.getElementById('home-event-start-date');
+  const endInp = document.getElementById('home-event-end-date');
+  const timeInp = document.getElementById('home-event-time');
+  const titleInp = document.getElementById('home-event-title');
+  const memoInp = document.getElementById('home-event-memo');
+  const modalTitle = document.getElementById('home-event-modal-title');
+  const deleteBtn = document.getElementById('home-event-delete-btn');
+
+  const existing = editEventId ? (homeLabEvents || []).find(e => e.id === editEventId && !e.deleted) : null;
   const fallbackDate = defaultDateKey || formatDateKey(new Date());
 
   if (existing) {
     if (modalTitle) modalTitle.textContent = '🗓️ 기공실 · 치과 일정 상세 / 수정';
     idInput.value = existing.id;
+    if (recKeyInput) recKeyInput.value = existing.recurringKey || '';
     catSel.value = existing.category || 'lab';
     startInp.value = existing.startDate || existing.date || fallbackDate;
     endInp.value = existing.endDate || existing.startDate || existing.date || fallbackDate;
@@ -995,6 +1045,7 @@ function openHomeEventModal(defaultDateKey = null, editEventId = null) {
   } else {
     if (modalTitle) modalTitle.textContent = '➕ 기공실 · 치과 새 이벤트 등록';
     idInput.value = '';
+    if (recKeyInput) recKeyInput.value = '';
     catSel.value = (homeCalCategoryFilter !== 'ALL') ? homeCalCategoryFilter : 'lab';
     startInp.value = fallbackDate;
     endInp.value = fallbackDate;
@@ -1026,6 +1077,7 @@ function onHomeEventStartDateChange() {
 function handleHomeEventSubmit(e) {
   e.preventDefault();
   const editId = document.getElementById('home-event-id').value;
+  const recurringKey = (document.getElementById('home-event-recurring-key')?.value || '').trim();
   const category = document.getElementById('home-event-category').value || 'lab';
   const startDate = document.getElementById('home-event-start-date').value;
   const endDate = document.getElementById('home-event-end-date').value || startDate;
@@ -1058,11 +1110,12 @@ function handleHomeEventSubmit(e) {
         time,
         title,
         memo,
+        deleted: false,
         updatedAt: nowIso
       };
     }
   } else {
-    homeLabEvents.push({
+    const newEv = {
       id: 'lab_ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       category,
       startDate,
@@ -1072,7 +1125,12 @@ function handleHomeEventSubmit(e) {
       memo,
       createdAt: nowIso,
       updatedAt: nowIso
-    });
+    };
+    if (recurringKey) {
+      newEv.recurringKey = recurringKey;
+      homeLabEvents = homeLabEvents.filter(ev => ev.recurringKey !== recurringKey);
+    }
+    homeLabEvents.push(newEv);
   }
 
   // 등록/수정한 일정의 연·월로 달력 자동 이동
@@ -1089,12 +1147,34 @@ function handleHomeEventSubmit(e) {
 
 function deleteCurrentHomeEvent() {
   const editId = document.getElementById('home-event-id').value;
-  if (!editId) return;
-  const target = (homeLabEvents || []).find(ev => ev.id === editId);
-  if (!target) return;
-  if (!confirm(`'${target.title}' 일정을 삭제하시겠습니까?`)) return;
+  const recurringKey = (document.getElementById('home-event-recurring-key')?.value || '').trim();
+  const titleVal = (document.getElementById('home-event-title')?.value || '이 일정').trim();
 
-  homeLabEvents = homeLabEvents.filter(ev => ev.id !== editId);
+  if (editId) {
+    const target = (homeLabEvents || []).find(ev => ev.id === editId);
+    if (!target) return;
+    if (!confirm(`'${target.title}' 일정을 삭제하시겠습니까?`)) return;
+
+    if (target.recurringKey) {
+      // 기본 정기일정에서 수정됐던 항목은 해당 날짜만 숨김 처리
+      target.deleted = true;
+      target.updatedAt = new Date().toISOString();
+    } else {
+      homeLabEvents = homeLabEvents.filter(ev => ev.id !== editId);
+    }
+  } else if (recurringKey) {
+    if (!confirm(`이 날짜의 '${titleVal}' 일정을 삭제하시겠습니까? (다른 주의 정기일정은 유지됩니다)`)) return;
+    homeLabEvents = homeLabEvents.filter(ev => ev.recurringKey !== recurringKey);
+    homeLabEvents.push({
+      id: 'lab_rec_del_' + Date.now(),
+      recurringKey,
+      deleted: true,
+      updatedAt: new Date().toISOString()
+    });
+  } else {
+    return;
+  }
+
   saveStoredHomeLabEvents();
   closeHomeEventModal();
   renderHomeLabCalendar();
