@@ -898,6 +898,28 @@ function renderHomeLabCalendar() {
       holidayTitleHtml = `<span class="holiday-label ${colorClass}">${escapeHomeHtml(holidayInfo.name)}</span>`;
     }
 
+    // 공휴일 제외 매주 화요일(2): 재료주문, 매주 목요일(4): 청소 기본 기공실 정기일정
+    const isLegalHoliday = !!(holidayInfo && holidayInfo.type === 'holiday');
+    const showLabCategory = (homeCalCategoryFilter === 'ALL' || homeCalCategoryFilter === 'lab');
+    let defaultRecurringHtml = '';
+    if (!isLegalHoliday && showLabCategory) {
+      if (dayOfWeek === 2) {
+        defaultRecurringHtml += `
+          <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 화요일 재료주문 (공휴일 제외 · 클릭 시 재료 메뉴로 이동)" onclick="event.stopPropagation(); switchTab('material');">
+            <span class="lab-event-tag">기공실</span>
+            <span class="lab-event-title-text">재료주문</span>
+          </div>
+        `;
+      } else if (dayOfWeek === 4) {
+        defaultRecurringHtml += `
+          <div class="lab-event-badge cat-lab" title="[기공실 정기일정] 매주 목요일 기공실 청소 (공휴일 제외)" onclick="event.stopPropagation();">
+            <span class="lab-event-tag">기공실</span>
+            <span class="lab-event-title-text">청소</span>
+          </div>
+        `;
+      }
+    }
+
     const dayEvents = filteredEvents
       .filter(ev => {
         const s = ev.startDate || ev.date || '';
@@ -906,7 +928,7 @@ function renderHomeLabCalendar() {
       })
       .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
 
-    const eventsHtml = dayEvents.map(ev => {
+    const eventsHtml = defaultRecurringHtml + dayEvents.map(ev => {
       const meta = catMeta[ev.category] || catMeta.lab;
       const timePrefix = ev.time ? `${ev.time} ` : '';
       const tooltip = `[${meta.tag}] ${timePrefix}${ev.title}${ev.memo ? '\n' + ev.memo : ''}`;
