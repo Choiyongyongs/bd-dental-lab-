@@ -1464,8 +1464,8 @@ function renderMaterialSavedHistory() {
     const isCollapsed = collapsedSavedBatchIds.has(batch.id);
 
     const statusBadge = allReceived
-      ? `<span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🎉 전체 입고완료 (${fullCnt}/${totalCnt})</span>`
-      : `<span style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">📦 입고 확인중 (${fullCnt}/${totalCnt})</span>`;
+      ? `<span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;">🎉 전체 입고완료</span>`
+      : '';
 
     // 날짜 안에서 카테고리별로 그룹핑 (원본 인덱스 보존)
     const batchGrouped = new Map();
