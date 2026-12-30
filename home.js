@@ -39,16 +39,76 @@ function escapeHomeHtml(str) {
    1. 좌측 사이드바 네비게이션 제어 (인사 / 업무 대분류, 사이드바 접기, 모바일 드로어)
    ========================================================================= */
 const TAB_META_MAP = {
-  home: { label: '🏠 홈', group: null },
-  calendar: { label: '📅 근무표', group: 'hr' },
-  leave: { label: '🌴 연차', group: 'hr' },
-  overtime: { label: '⏰ 연장', group: 'hr' },
-  stats: { label: '📊 통계', group: 'hr' },
-  counseling: { label: '💬 면담', group: 'hr' },
-  material: { label: '📦 재료', group: 'work' },
-  equipment: { label: '⚙️ 장비', group: 'work' },
-  shade: { label: '🎨 보정', group: 'work' },
-  confirm: { label: '🦷 컨펌', group: 'work' }
+  home: {
+    icon: '🏠',
+    title: '홈 대시보드',
+    subtitle: '공지사항 · 오늘의 근무 현황 · 기공실·치과 일정',
+    label: '🏠 홈',
+    group: null
+  },
+  calendar: {
+    icon: '📅',
+    title: '근무표',
+    subtitle: '월별 출근·휴무 일정 및 근무 맞바꿈 관리',
+    label: '📅 근무표',
+    group: 'hr'
+  },
+  leave: {
+    icon: '🌴',
+    title: '연차 관리',
+    subtitle: '직원별 연차 신청·승인 및 잔여 현황',
+    label: '🌴 연차',
+    group: 'hr'
+  },
+  overtime: {
+    icon: '⏰',
+    title: '연장근무 관리',
+    subtitle: '퇴근후 연장 · 휴무일 알바 · 잔여 기록 관리',
+    label: '⏰ 연장',
+    group: 'hr'
+  },
+  stats: {
+    icon: '📊',
+    title: '근무 통계',
+    subtitle: '월별·연간 출근·당직·연차·연장 종합 집계',
+    label: '📊 통계',
+    group: 'hr'
+  },
+  counseling: {
+    icon: '💬',
+    title: '직원 면담',
+    subtitle: '종단간 암호화 보호 직원별 면담 기록 관리',
+    label: '💬 면담',
+    group: 'hr'
+  },
+  material: {
+    icon: '📦',
+    title: '재료 발주 · 입고 관리',
+    subtitle: '자주 주문하는 재료 발주 · 캡쳐 · 부분 입고 체크',
+    label: '📦 재료',
+    group: 'work'
+  },
+  equipment: {
+    icon: '⚙️',
+    title: '장비 캘리브레이션',
+    subtitle: '1·2·3호기 일일 캘리브레이션 측정 및 편차 판정',
+    label: '⚙️ 장비',
+    group: 'work'
+  },
+  shade: {
+    icon: '🎨',
+    title: '쉐이드 포토 보정',
+    subtitle: '2th 그레이카드 WB · 노출 · 3D Master 조각 비교',
+    label: '🎨 보정',
+    group: 'work'
+  },
+  confirm: {
+    icon: '🦷',
+    title: '보철 디자인 컨펌 시스템',
+    subtitle: '치과보철물 제작 협진시스템',
+    label: '🦷 컨펌',
+    group: 'work'
+  }
 };
 
 function initSidebarState() {
@@ -161,6 +221,14 @@ function syncSidebarNavHighlight(tabId) {
   if (mobileActiveLabel) {
     mobileActiveLabel.textContent = meta.label;
   }
+
+  // 컨펌 스타일 공통 상단 헤더바 아이콘·제목·부제 동기화
+  const pageIconEl = document.getElementById('page-header-icon');
+  const pageTitleEl = document.getElementById('page-header-title');
+  const pageSubEl = document.getElementById('page-header-subtitle');
+  if (pageIconEl) pageIconEl.textContent = meta.icon || '🏠';
+  if (pageTitleEl) pageTitleEl.textContent = meta.title || meta.label;
+  if (pageSubEl) pageSubEl.textContent = meta.subtitle || '';
 
   closeMobileSidebar();
   updateSidebarPendingLeaveBadge();

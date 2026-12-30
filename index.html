@@ -1005,12 +1005,12 @@
   <link rel="stylesheet" href="materials-lunch.css?v=1798330000000">
   <link rel="stylesheet" href="shade.css?v=1797991000000">
   <link rel="stylesheet" href="counseling.css?v=1797999500000">
-  <link rel="stylesheet" href="home.css?v=1798601000000">
+  <link rel="stylesheet" href="home.css?v=1798602000000">
   <script src="materials.js?v=1798330000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
   <script src="shade.js?v=1797991000000"></script>
   <script src="counseling.js?v=1798082000000"></script>
-  <script src="home.js?v=1798601000000"></script>
+  <script src="home.js?v=1798602000000"></script>
 </head>
 <body>
 <div class="app-shell">
@@ -1123,8 +1123,33 @@
     </div>
   </aside>
 
-  <!-- 우측 메인 컨텐츠 영역 -->
+  <!-- 우측 메인 컨텐츠 영역 (컨펌 사이트와 동일한 풀화면 워크스페이스) -->
   <main class="container app-main" id="app-main-container">
+
+  <!-- 모든 메뉴 공통 상단 고정 헤더 바 -->
+  <header class="app-page-header" id="app-page-header">
+    <div class="app-page-header-inner">
+      <div class="app-page-header-brand">
+        <div class="app-page-header-icon" id="page-header-icon" aria-hidden="true">🏠</div>
+        <div class="app-page-header-texts">
+          <h1 class="app-page-header-title" id="page-header-title">홈 대시보드</h1>
+          <span class="app-page-header-sub" id="page-header-subtitle">공지사항 · 오늘의 근무 현황 · 기공실·치과 일정</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 7. 보철 3D 디자인 컨펌 탭 (풀화면 - 자체 동일 헤더 사용) -->
+  <div id="tab-confirm" class="tab-content">
+    <iframe
+      id="confirm-app-frame"
+      data-src="./confirm/index.html?v=1798602000000"
+      title="보철 디자인 컨펌 시스템"
+      style="width: 100%; height: 100%; border: none; display: block; background: #f8fafc;"
+    ></iframe>
+  </div>
+
+  <div class="app-main-body" id="app-main-body">
 
   <!-- 0. 홈 탭 (공지사항 + 오늘 근무 현황 + 기공실·치과 일정 달력) -->
   <div id="tab-home" class="tab-content active">
@@ -1591,16 +1616,6 @@
     </div>
   </div>
 
-  <!-- 7. 보철 3D 디자인 컨펌 탭 (풀화면) -->
-  <div id="tab-confirm" class="tab-content">
-    <iframe
-      id="confirm-app-frame"
-      data-src="./confirm/index.html"
-      title="보철 디자인 컨펌 시스템"
-      style="width: 100%; height: 100%; border: none; display: block; background: #f8fafc;"
-    ></iframe>
-  </div>
-
   <!-- 8. 쉐이드 포토 보정 탭 -->
   <div id="tab-shade" class="tab-content">
     <div class="shade-studio-header">
@@ -1825,6 +1840,7 @@
     <div id="counseling-root"></div>
   </div>
 
+  </div><!-- /.app-main-body -->
   </main>
 </div>
 
