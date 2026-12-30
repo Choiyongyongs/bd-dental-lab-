@@ -1385,23 +1385,24 @@ function toggleAllSavedBatchesCollapse() {
   renderMaterialSavedHistory();
 }
 
-// 저장된 입고확인 항목의 수량 상태(총수량 / 도착수량 / 미입고 잔여수량) 계산 헬퍼
+// 저장된 입고확인 항목의 수량 상태(총수량 / 입력된 도착수량 / 미입고 잔여수량 / 완료 여부) 계산 헬퍼
 function getSavedItemQtyState(it) {
   const totalQty = Math.max(1, Math.floor(Number(it && it.quantity) || 1));
+  const isDone = !!(it && it.received);
   let receivedQty = 0;
-  if (it && typeof it.receivedQty === 'number' && !isNaN(it.receivedQty)) {
-    receivedQty = Math.max(0, Math.min(totalQty, Math.floor(it.receivedQty)));
-  } else if (it && it.received) {
+  if (isDone) {
     receivedQty = totalQty;
+  } else if (it && typeof it.receivedQty === 'number' && !isNaN(it.receivedQty)) {
+    receivedQty = Math.max(0, Math.min(totalQty, Math.floor(it.receivedQty)));
   }
-  // 만약 legacy received 플래그가 true인데 receivedQty 필드가 아직 없었던 경우 동기화
   const remainQty = Math.max(0, totalQty - receivedQty);
-  const isFull = receivedQty >= totalQty;
-  const isPartial = receivedQty > 0 && receivedQty < totalQty;
-  return { totalQty, receivedQty, remainQty, isFull, isPartial };
+  const isFull = isDone;
+  const isReadyFull = !isDone && receivedQty >= totalQty;
+  const isPartial = !isDone && receivedQty > 0 && receivedQty < totalQty;
+  return { totalQty, receivedQty, remainQty, isFull, isReadyFull, isPartial };
 }
 
-function applySavedItemReceivedQty(it, nextReceivedQty) {
+function applySavedItemReceivedQty(it, nextReceivedQty, finalizeFull = false) {
   if (!it) return;
   const totalQty = Math.max(1, Math.floor(Number(it.quantity) || 1));
   if (!it.originalQuantity) {
@@ -1410,7 +1411,11 @@ function applySavedItemReceivedQty(it, nextReceivedQty) {
   const clamped = Math.max(0, Math.min(totalQty, Math.floor(Number(nextReceivedQty) || 0)));
   it.quantity = totalQty;
   it.receivedQty = clamped;
-  it.received = clamped >= totalQty;
+  if (finalizeFull) {
+    it.received = clamped >= totalQty;
+  } else if (clamped < totalQty) {
+    it.received = false;
+  }
 }
 
 function renderMaterialSavedHistory() {
@@ -1502,12 +1507,12 @@ function renderMaterialSavedHistory() {
           ? `<span class="urgency-badge urgency-urgent" style="cursor: default;">🚨 긴급</span>`
           : `<span class="urgency-badge urgency-regular" style="cursor: default;">📦 정기</span>`;
 
-        const rowStateClass = st.isFull ? 'is-received' : (st.isPartial ? 'is-partial' : '');
+        const rowStateClass = st.isFull ? 'is-received' : ((st.isPartial || st.isReadyFull) ? 'is-partial' : '');
 
         // 도착 수량 조절 컨트롤 (수량 2개 이상이면 - / 숫자입력 / + 표시, 1개면 수량 1개 표시)
         const arrivedStepperHtml = st.totalQty > 1
           ? `
-            <div class="arrived-qty-stepper" onclick="event.stopPropagation();" title="도착한 개수만큼 조절 후 [완료]를 누르면 해당 개수만 입고 처리되고 나머지는 목록에 남습니다">
+            <div class="arrived-qty-stepper" onclick="event.stopPropagation();" title="도착한 개수만큼 조절 후 [부분완료] 또는 [전량완료]를 누르세요">
               <span class="arrived-qty-label">도착</span>
               <button type="button" class="arrived-step-btn" onclick="changeSavedMaterialReceivedQty('${batch.id}', ${origIdx}, -1)" ${st.receivedQty <= 0 ? 'disabled' : ''}>−</button>
               <input type="number" class="arrived-qty-input" min="0" max="${st.totalQty}" value="${st.receivedQty}"
@@ -1519,7 +1524,7 @@ function renderMaterialSavedHistory() {
           `
           : `<span style="font-size: 13px; font-weight: 800; color: #1e3a8a;">수량 1개</span>`;
 
-        // 단일 상태 버튼 (중복 버튼 없이 [전량완료] <-> [완료] <-> [입고완료] 하나로 통합)
+        // 단일 상태 버튼 (고정 너비, 오른쪽 ✕ 버튼 미표시로 배열 흔들림 완전 제거)
         let statusBtnLabel = '⬜ 입고대기';
         let statusBtnClass = 'pending';
         let statusBtnTitle = '클릭 시 입고완료 처리';
@@ -1527,6 +1532,10 @@ function renderMaterialSavedHistory() {
           statusBtnLabel = '✅ 입고완료';
           statusBtnClass = 'checked';
           statusBtnTitle = '클릭 시 입고완료 해제';
+        } else if (st.isReadyFull) {
+          statusBtnLabel = '✅ 전량완료';
+          statusBtnClass = 'partial';
+          statusBtnTitle = `전체 ${st.totalQty}개 입고완료 처리`;
         } else if (st.isPartial) {
           statusBtnLabel = '✅ 부분완료';
           statusBtnClass = 'partial';
@@ -1537,15 +1546,10 @@ function renderMaterialSavedHistory() {
           statusBtnTitle = `전체 ${st.totalQty}개 모두 입고완료 처리`;
         }
 
-        // 전량 입고완료된 항목만 개별 삭제(✕) 표시
-        const deleteReceivedBtn = st.isFull
-          ? `<button type="button" class="btn-danger order-delete-btn" onclick="event.stopPropagation(); deleteReceivedSavedMaterialItem('${batch.id}', ${origIdx})" title="입고완료된 이 재료 삭제">✕</button>`
-          : '';
-
         return `
           <div class="saved-check-row ${rowStateClass}" onclick="handleSavedItemPrimaryAction('${batch.id}', ${origIdx})" style="cursor: pointer; padding-left: 18px;">
             <div class="order-row-top">
-              <input type="checkbox" class="custom-checkbox" ${st.isFull ? 'checked' : ''} ${st.isPartial ? 'data-indeterminate="true"' : ''} onclick="event.stopPropagation(); handleSavedItemPrimaryAction('${batch.id}', ${origIdx})" />
+              <input type="checkbox" class="custom-checkbox" ${st.isFull ? 'checked' : ''} ${(st.isPartial || st.isReadyFull) ? 'data-indeterminate="true"' : ''} onclick="event.stopPropagation(); handleSavedItemPrimaryAction('${batch.id}', ${origIdx})" />
               <div class="order-item-title">${escapeHtml(it.name)}</div>
             </div>
             <div class="order-row-bottom">
@@ -1558,7 +1562,6 @@ function renderMaterialSavedHistory() {
                 <button type="button" class="receive-status-btn ${statusBtnClass}" title="${statusBtnTitle}" onclick="event.stopPropagation(); handleSavedItemPrimaryAction('${batch.id}', ${origIdx})">
                   ${statusBtnLabel}
                 </button>
-                ${deleteReceivedBtn}
               </div>
             </div>
           </div>
@@ -1620,8 +1623,8 @@ function handleSavedItemPrimaryAction(batchId, itemIdx) {
     return;
   }
 
-  // 대기(0) 상태면 전량 입고완료, 이미 전량 입고완료 상태면 해제(0)
-  applySavedItemReceivedQty(it, st.isFull ? 0 : st.totalQty);
+  // 대기(0) 또는 전량 채움(N/N) 상태면 전량 입고완료, 이미 입고완료 상태면 해제(0)
+  applySavedItemReceivedQty(it, st.isFull ? 0 : st.totalQty, true);
   saveStoredMaterialHistory();
   renderMaterialSavedHistory();
 }
@@ -1636,8 +1639,8 @@ function changeSavedMaterialReceivedQty(batchId, itemIdx, delta) {
   const it = batch.items[itemIdx];
   const st = getSavedItemQtyState(it);
   const nextQty = Math.max(0, Math.min(st.totalQty, st.receivedQty + (Number(delta) || 0)));
-  if (nextQty === st.receivedQty) return;
-  applySavedItemReceivedQty(it, nextQty);
+  if (nextQty === st.receivedQty && !st.isFull) return;
+  applySavedItemReceivedQty(it, nextQty, false);
   saveStoredMaterialHistory();
   renderMaterialSavedHistory();
 }
@@ -1649,7 +1652,7 @@ function setSavedMaterialReceivedQtyDirect(batchId, itemIdx, rawValue) {
   const st = getSavedItemQtyState(it);
   const parsed = parseInt(rawValue, 10);
   const nextQty = isNaN(parsed) ? 0 : Math.max(0, Math.min(st.totalQty, parsed));
-  applySavedItemReceivedQty(it, nextQty);
+  applySavedItemReceivedQty(it, nextQty, false);
   saveStoredMaterialHistory();
   renderMaterialSavedHistory();
 }
@@ -1682,7 +1685,7 @@ function toggleAllSavedMaterialBatchCheck(batchId, receivedState) {
   if (!batch || !Array.isArray(batch.items)) return;
   batch.items.forEach(it => {
     const st = getSavedItemQtyState(it);
-    applySavedItemReceivedQty(it, receivedState ? st.totalQty : 0);
+    applySavedItemReceivedQty(it, receivedState ? st.totalQty : 0, true);
   });
   saveStoredMaterialHistory();
   renderMaterialSavedHistory();
