@@ -1006,7 +1006,7 @@
   <link rel="stylesheet" href="shade.css?v=1798606000000">
   <link rel="stylesheet" href="counseling.css?v=1797999500000">
   <link rel="stylesheet" href="home.css?v=1798602000000">
-  <script src="materials.js?v=1798608000000"></script>
+  <script src="materials.js?v=1798609000000"></script>
   <script src="equipment.js?v=1796579000000"></script>
   <script src="shade.js?v=1798607000000"></script>
   <script src="counseling.js?v=1798082000000"></script>
@@ -1473,10 +1473,15 @@
 
     <!-- 안내 배너 -->
     <div class="feature-banner">
-      <div class="feature-banner-text">
-        <span class="feature-banner-badge">주문 안내</span>
-        상단의 <strong>[🛒 주문하기]</strong> 버튼으로 주문할 재료를 입력하거나, 좌측 <strong>자주 주문하는 재료 목록</strong>에서 바로 담을 수 있습니다.<br>
-        좌측 목록의 <strong>재료 이름</strong>을 누르면 재료명·카테고리를 수정하여 같은 재료의 이름을 하나로 통합할 수 있습니다.
+      <div class="feature-banner-text" style="display: flex; flex-direction: column; gap: 5px;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span class="feature-banner-badge">주문 안내</span>
+          <strong style="color: #dc2626; background: #fee2e2; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 6px; font-weight: 800;">🚨 마지막 갯수가 남았을때는 즉시 긴급으로 주문목록에 넣으세요.</strong>
+        </div>
+        <div style="padding-left: 2px; line-height: 1.55;">
+          <strong>📅 매주 화요일 주문합니다.</strong><br>
+          우측상단에 <strong>[🛒 주문하기]</strong> 클릭하거나 좌측 <strong>자주 주문하는 재료 목록</strong>에서 클릭하세요.
+        </div>
       </div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap;">
         <span class="urgency-badge urgency-urgent" style="cursor: default;">🚨 긴급: 당일/익일 긴급 발주</span>
@@ -1484,7 +1489,7 @@
       </div>
     </div>
 
-    <!-- 좌우 2분할 레이아웃 (좌측: 자주 주문하는 재료목록, 우측: 이번 주 발주 목록) -->
+    <!-- 좌우 2분할 레이아웃 (좌측: 자주 주문하는 재료목록, 우측: 주문 목록) -->
     <div class="material-layout-grid">
       <!-- 좌측: 재료목록 (자주 주문하는 재료 통계순) -->
       <div class="card">
@@ -1512,19 +1517,12 @@
         <div id="material-master-grid" class="material-master-grid"></div>
       </div>
 
-      <!-- 우측: 상단 버튼 바 + 이번 주 발주 목록 + 저장된 발주 입고 확인 목록 -->
+      <!-- 우측: 주문 목록 + 저장된 발주 입고 확인 목록 -->
       <div style="min-width: 0; width: 100%;">
-        <!-- 이번 주 발주 목록 바로 위 액션 버튼 바 -->
-        <div class="order-section-action-bar">
-          <button type="button" class="btn-primary" onclick="openMaterialCaptureModal()" style="background: #4f46e5; border-color: #4338ca;">📸 선택 항목 캡쳐 (발주용)</button>
-          <button type="button" class="btn-primary" onclick="saveCurrentMaterialOrderToCheckList()" style="background: #059669; border-color: #047857;">💾 선택목록저장(입고체크용)</button>
-          <button type="button" class="btn-danger" onclick="clearAllMaterialOrders()">🗑️ 주문 초기화</button>
-        </div>
-
         <div class="card weekly-order-card" id="material-weekly-order-card">
-          <div class="card-title" style="justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+          <div class="card-title" style="justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
             <div style="display: flex; align-items: center; gap: 10px;">
-              <span>📋 이번 주 발주 목록</span>
+              <span>📋 주문 목록</span>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <span id="mat-checked-count-badge" style="font-size: 12.5px; font-weight: 700; color: #4f46e5;">캡쳐선택: 0건</span>
@@ -1532,6 +1530,13 @@
               <button type="button" style="padding: 4px 8px; font-size: 11.5px;" onclick="toggleAllMaterialOrders(false)">선택해제</button>
               <button type="button" class="btn-danger" style="padding: 4px 8px; font-size: 11.5px; font-weight: 700;" onclick="deleteSelectedMaterialOrders()">선택삭제</button>
             </div>
+          </div>
+
+          <!-- 주문 목록 액션 버튼 바 (주문 목록 아래, 카테고리 필터 위) -->
+          <div class="order-section-action-bar" style="margin-bottom: 12px;">
+            <button type="button" class="btn-primary" onclick="openMaterialCaptureModal()" style="background: #4f46e5; border-color: #4338ca;">📸 선택항목캡쳐</button>
+            <button type="button" class="btn-primary" onclick="saveCurrentMaterialOrderToCheckList()" style="background: #059669; border-color: #047857;">💾 선택항목저장</button>
+            <button type="button" class="btn-danger" onclick="clearAllMaterialOrders()">🗑️ 주문 초기화</button>
           </div>
 
           <!-- 카테고리별 필터 칩 -->

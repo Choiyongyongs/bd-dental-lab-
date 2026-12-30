@@ -1437,7 +1437,7 @@ function renderMaterialSavedHistory() {
   if (list.length === 0) {
     container.innerHTML = `
       <div style="text-align: center; padding: 24px 10px; color: #94a3b8; font-size: 13px;">
-        💾 상단의 <strong>[선택목록저장(입고체크용)]</strong> 버튼을 누르면 선택한 발주 품목이 이곳에 저장되어 도착한 수량만큼 체크할 수 있습니다.
+        💾 상단의 <strong>[선택항목저장]</strong> 버튼을 누르면 선택한 주문 품목이 이곳에 저장되어 도착한 수량만큼 체크할 수 있습니다.
       </div>
     `;
     return;
