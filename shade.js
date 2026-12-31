@@ -185,7 +185,7 @@
       if (!tab || !tab.classList.contains('active')) return;
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
 
-      // 숫자 단축키 1~5 (Ctrl/Alt/Meta 조합 아닐 때)
+      // 숫자 단축키 1~4 (Ctrl/Alt/Meta 조합 아닐 때)
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === '1') {
           e.preventDefault();
@@ -201,20 +201,14 @@
         }
         if (e.key === '3') {
           e.preventDefault();
-          setShadeToolMode('pan');
-          flashStatusPill('✋ 3. 이동 (화면 드래그 이동)');
+          toggleShadeBW();
+          flashStatusPill(state.isBW ? '⬛ 3. 흑백 (켜짐)' : '🌈 3. 흑백 (컬러 복귀)');
           return;
         }
         if (e.key === '4') {
           e.preventDefault();
           setShadeToolMode('pen');
           flashStatusPill('✏️ 4. 펜 (사진 위 필기)');
-          return;
-        }
-        if (e.key === '5') {
-          e.preventDefault();
-          toggleShadeBW();
-          flashStatusPill(state.isBW ? '⬛ 5. 명도 (흑백 켜짐)' : '🌈 5. 명도 (컬러 복귀)');
           return;
         }
       }
